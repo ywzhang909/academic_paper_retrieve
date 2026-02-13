@@ -1,0 +1,129 @@
+[project]
+name = "paper-acquisition-skills"
+version = "0.1.0"
+description = "开源学术文献智能处理平台 - Paper Acquisition Skills"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # Web Framework
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "python-multipart>=0.0.17",
+    
+    # Database & ORM
+    "sqlalchemy[asyncio]>=2.0.36",
+    "alembic>=1.14.0",
+    "asyncpg>=0.30.0",
+    
+    # Search Engine
+    "meilisearch-python-sdk>=3.6.0",
+    
+    # Workflow Engine
+    "prefect>=3.1.0",
+    
+    # Data Validation
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.6.0",
+    
+    # Async HTTP Client
+    "httpx>=0.28.0",
+    "aiohttp>=3.11.0",
+    
+    # PDF Processing
+    "pymupdf>=1.25.0",
+    "pdfplumber>=0.11.0",
+    
+    # Text Processing
+    "python-magic>=0.4.27",
+    
+    # Caching
+    "redis>=5.2.0",
+    
+    # Monitoring
+    "structlog>=24.4.0",
+    
+    # Utils
+    "python-dotenv>=1.0.0",
+    "orjson>=3.10.0",
+    "tenacity>=9.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+]
+
+[project.scripts]
+pas = "paper_acquisition_skills.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "SIM", "ASYNC"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = """
+    -v
+    --tb=short
+    --strict-markers
+    -ra
+"""
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "unit: marks tests as unit tests",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::PendingDeprecationWarning",
+]
+
+[tool.coverage.run]
+source = ["paper_acquisition_skills"]
+omit = [
+    "*/tests/*",
+    "*/migrations/*",
+    "*/alembic/*",
+    "paper_acquisition_skills/main.py",
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]
+fail_under = 80
+
+[tool.coverage.html]
+directory = "htmlcov"

@@ -1,0 +1,328 @@
+{
+  "info": {
+    "name": "Paper Acquisition Skills - API测试",
+    "description": "学术论文获取工具API测试数据",
+    "schema": "https://apifox.com/v1/projects/overview"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000",
+      "description": "API基础URL"
+    }
+  ],
+  "item": [
+    {
+      "name": "01-论文管理",
+      "item": [
+        {
+          "name": "1.1 获取论文列表",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers?page=1&page_size=20",
+            "method": "GET",
+            "params": [
+              {"key": "page", "value": "1"},
+              {"key": "page_size", "value": "20"},
+              {"key": "status", "value": "completed"}
+            ]
+          }
+        },
+        {
+          "name": "1.2 获取单个论文详情",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/550e8400-e29b-41d4-a716-446655440000",
+            "method": "GET"
+          }
+        },
+        {
+          "name": "1.3 创建论文",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers",
+            "method": "POST",
+            "body": {
+              "mode": "json",
+              "json": {
+                "title": "Graph Neural Networks for Materials Discovery",
+                "abstract": "This paper presents a novel approach...",
+                "authors": [
+                  {"name": "John Smith", "affiliation": "MIT"},
+                  {"name": "Alice Chen", "affiliation": "Stanford"}
+                ],
+                "year": 2024,
+                "venue": "Nature Materials",
+                "doi": "10.1038/s41563-024-01891-2"
+              }
+            }
+          }
+        },
+        {
+          "name": "1.4 更新论文",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/550e8400-e29b-41d4-a716-446655440000",
+            "method": "PATCH",
+            "body": {
+              "mode": "json",
+              "json": {
+                "title": "Updated Title",
+                "abstract": "Updated abstract content"
+              }
+            }
+          }
+        },
+        {
+          "name": "1.5 删除论文",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/550e8400-e29b-41d4-a716-446655440000",
+            "method": "DELETE"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02-文件上传",
+      "item": [
+        {
+          "name": "2.1 上传PDF文件",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/upload",
+            "method": "POST",
+            "body": {
+              "mode": "form-data",
+              "form-data": [
+                {"key": "file", "type": "file", "description": "选择PDF文件"},
+                {"key": "collection_id", "type": "text", "value": "", "description": "可选：收藏夹UUID"}
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03-搜索功能",
+      "item": [
+        {
+          "name": "3.1 语义搜索论文",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/search",
+            "method": "POST",
+            "body": {
+              "mode": "json",
+              "json": {
+                "q": "图神经网络 材料 发现",
+                "filters": {
+                  "year_from": 2020,
+                  "year_to": 2024,
+                  "venue_type": "Q1"
+                },
+                "page": 1,
+                "page_size": 20,
+                "sort_by": "relevance"
+              }
+            }
+          }
+        },
+        {
+          "name": "3.2 简单关键词搜索",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/search",
+            "method": "POST",
+            "body": {
+              "mode": "json",
+              "json": {
+                "q": "machine learning",
+                "page": 1,
+                "page_size": 10
+              }
+            }
+          }
+        },
+        {
+          "name": "3.3 获取搜索建议",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/search/suggestions?q=图神经",
+            "method": "GET"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04-标签管理",
+      "item": [
+        {
+          "name": "4.1 获取所有标签",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/tags",
+            "method": "GET"
+          }
+        },
+        {
+          "name": "4.2 创建标签",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/tags",
+            "method": "POST",
+            "body": {
+              "mode": "json",
+              "json": {
+                "name": "机器学习",
+                "color": "#0ca678",
+                "description": "机器学习相关论文"
+              }
+            }
+          }
+        },
+        {
+          "name": "4.3 为论文添加标签",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/550e8400-e29b-41d4-a716-446655440000/tags/660e8400-e29b-41d4-a716-446655440001",
+            "method": "POST"
+          }
+        },
+        {
+          "name": "4.4 从论文移除标签",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/550e8400-e29b-41d4-a716-446655440000/tags/660e8400-e29b-41d4-a716-446655440001",
+            "method": "DELETE"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05-收藏夹管理",
+      "item": [
+        {
+          "name": "5.1 获取所有收藏夹",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/collections",
+            "method": "GET"
+          }
+        },
+        {
+          "name": "5.2 创建收藏夹",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/collections",
+            "method": "POST",
+            "body": {
+              "mode": "json",
+              "json": {
+                "name": "机器学习材料发现",
+                "description": "使用ML方法发现新材料的文献汇总",
+                "parent_id": null
+              }
+            }
+          }
+        },
+        {
+          "name": "5.3 创建子收藏夹",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/collections",
+            "method": "POST",
+            "body": {
+              "mode": "json",
+              "json": {
+                "name": "精读文献",
+                "description": "需要精读的论文",
+                "parent_id": "770e8400-e29b-41d4-a716-446655440002"
+              }
+            }
+          }
+        },
+        {
+          "name": "5.4 将论文添加到收藏夹",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/collections/770e8400-e29b-41d4-a716-446655440002/papers/550e8400-e29b-41d4-a716-446655440000",
+            "method": "POST"
+          }
+        },
+        {
+          "name": "5.5 从收藏夹移除论文",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/collections/770e8400-e29b-41d4-a716-446655440002/papers/550e8400-e29b-41d4-a716-446655440000",
+            "method": "DELETE"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06-批量操作",
+      "item": [
+        {
+          "name": "6.1 批量添加标签",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/batch",
+            "method": "POST",
+            "body": {
+              "mode": "json",
+              "json": {
+                "action": "add_tags",
+                "paper_ids": [
+                  "550e8400-e29b-41d4-a716-446655440000",
+                  "550e8400-e29b-41d4-a716-446655440001"
+                ],
+                "tag_ids": [
+                  "660e8400-e29b-41d4-a716-446655440001"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "6.2 批量删除论文",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/batch",
+            "method": "POST",
+            "body": {
+              "mode": "json",
+              "json": {
+                "action": "delete",
+                "paper_ids": [
+                  "550e8400-e29b-41d4-a716-446655440000",
+                  "550e8400-e29b-41d4-a716-446655440001"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "07-论文扩展功能",
+      "item": [
+        {
+          "name": "7.1 下载论文PDF",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/550e8400-e29b-41d4-a716-446655440000/download",
+            "method": "GET"
+          }
+        },
+        {
+          "name": "7.2 获取论文引用(BibTeX)",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/550e8400-e29b-41d4-a716-446655440000/citation?format=bibtex",
+            "method": "GET"
+          }
+        },
+        {
+          "name": "7.3 获取论文引用(RIS)",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/550e8400-e29b-41d4-a716-446655440000/citation?format=ris",
+            "method": "GET"
+          }
+        },
+        {
+          "name": "7.4 获取引文网络",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/550e8400-e29b-41d4-a716-446655440000/citation-network?depth=2",
+            "method": "GET"
+          }
+        },
+        {
+          "name": "7.5 获取推荐论文",
+          "request": {
+            "url": "{{baseUrl}}/api/v1/papers/recommendations?limit=10",
+            "method": "GET"
+          }
+        }
+      ]
+    }
+  ]
+}

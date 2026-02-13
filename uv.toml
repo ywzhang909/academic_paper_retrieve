@@ -1,0 +1,5 @@
+# UV 配置文件
+# 使用国内 PyPI 镜像
+
+[pip]
+index-url = "https://pypi.tuna.tsinghua.edu.cn/simple"

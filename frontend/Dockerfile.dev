@@ -1,0 +1,23 @@
+# 前端开发 Dockerfile
+FROM node:20-alpine
+
+WORKDIR /app
+
+# 配置 npm 国内源
+RUN npm config set registry https://registry.npmmirror.com
+
+# 复制 package 文件
+COPY package*.json ./
+COPY .npmrc ./
+
+# 安装依赖
+RUN npm install
+
+# 复制源代码
+COPY . .
+
+# 暴露端口
+EXPOSE 3000
+
+# 启动开发服务器
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]

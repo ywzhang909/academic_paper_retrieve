@@ -1,0 +1,77 @@
+version: "3.8"
+
+# 基础设施服务 - 用于本地开发
+# 前端和后端在本地运行，只启动依赖服务
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: pas-postgres
+    environment:
+      POSTGRES_USER: pas
+      POSTGRES_PASSWORD: pas_secret
+      POSTGRES_DB: pas_db
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pas"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pas-network
+    restart: unless-stopped
+
+  # Meilisearch
+  meilisearch:
+    image: getmeili/meilisearch:v1.10
+    container_name: pas-meilisearch
+    environment:
+      MEILI_MASTER_KEY: pas_meili_master_key
+      MEILI_NO_ANALYTICS: "true"
+    ports:
+      - "7700:7700"
+    volumes:
+      - meilisearch_data:/meili_data
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:7700/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pas-network
+    restart: unless-stopped
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: pas-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - pas-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+    driver: local
+  meilisearch_data:
+    driver: local
+  redis_data:
+    driver: local
+
+networks:
+  pas-network:
+    driver: bridge

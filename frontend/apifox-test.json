@@ -1,0 +1,559 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Paper Acquisition Skills API",
+    "description": "学术论文获取工具的API测试集 - 包含前端按钮绑定的所有接口",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000",
+      "description": "本地开发服务器"
+    }
+  ],
+  "paths": {
+    "/api/v1/papers": {
+      "get": {
+        "summary": "获取论文列表",
+        "description": "获取论文列表 - 对应Library页面的文献列表加载",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 20
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["pending", "processing", "completed", "failed"]
+            },
+            "description": "可选：pending|processing|completed|failed"
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "可选：搜索关键词"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功获取论文列表"
+          }
+        }
+      }
+    },
+    "/api/v1/papers/{paper_id}": {
+      "get": {
+        "summary": "获取论文详情",
+        "description": "获取单个论文详情 - 对应PaperDetail页面和搜索结果中的查看详情按钮",
+        "parameters": [
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功获取论文详情"
+          }
+        }
+      },
+      "patch": {
+        "summary": "更新论文",
+        "description": "更新论文信息 - 对应PaperDetail页面的笔记保存功能",
+        "parameters": [
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "abstract": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "title": "更新后的论文标题",
+                "abstract": "更新后的摘要"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功更新论文"
+          }
+        }
+      },
+      "delete": {
+        "summary": "删除论文",
+        "description": "删除论文 - 对应Library页面批量操作中的删除按钮",
+        "parameters": [
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功删除论文"
+          }
+        }
+      }
+    },
+    "/api/v1/upload": {
+      "post": {
+        "summary": "上传PDF文件",
+        "description": "上传PDF文件 - 对应Dashboard和Library页面的上传PDF解析按钮",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "collection_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "可选：收藏夹ID"
+                  }
+                },
+                "required": ["file"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功上传PDF"
+          }
+        }
+      }
+    },
+    "/api/v1/search": {
+      "post": {
+        "summary": "搜索论文",
+        "description": "搜索论文 - 对应Search页面的智能检索和简单搜索按钮",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string"
+                  },
+                  "filters": {
+                    "type": "object",
+                    "properties": {
+                      "year_from": {
+                        "type": "integer"
+                      },
+                      "year_to": {
+                        "type": "integer"
+                      },
+                      "venue_type": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "page": {
+                    "type": "integer",
+                    "default": 1
+                  },
+                  "page_size": {
+                    "type": "integer",
+                    "default": 20
+                  },
+                  "sort_by": {
+                    "type": "string",
+                    "enum": ["relevance", "date", "citations"]
+                  }
+                }
+              },
+              "example": {
+                "q": "图神经网络 材料 发现",
+                "filters": {
+                  "year_from": 2020,
+                  "year_to": 2024,
+                  "venue_type": "Q1"
+                },
+                "page": 1,
+                "page_size": 20,
+                "sort_by": "relevance"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功搜索论文"
+          }
+        }
+      }
+    },
+    "/api/v1/search/suggestions": {
+      "get": {
+        "summary": "获取搜索建议",
+        "description": "获取搜索建议 - 对应Search页面的搜索框自动补全功能",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "default": 10
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功获取搜索建议"
+          }
+        }
+      }
+    },
+    "/api/v1/tags": {
+      "get": {
+        "summary": "获取标签列表",
+        "description": "获取所有标签 - 对应Library页面的标签导航",
+        "responses": {
+          "200": {
+            "description": "成功获取标签列表"
+          }
+        }
+      },
+      "post": {
+        "summary": "创建标签",
+        "description": "创建新标签 - 对应Library页面批量操作中的添加标签按钮",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "color": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "name": "机器学习",
+                "color": "#0ca678",
+                "description": "机器学习相关论文"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功创建标签"
+          }
+        }
+      }
+    },
+    "/api/v1/papers/{paper_id}/tags/{tag_id}": {
+      "post": {
+        "summary": "为论文添加标签",
+        "description": "为论文添加标签 - 对应Library页面批量操作中的添加标签按钮",
+        "parameters": [
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功添加标签"
+          }
+        }
+      },
+      "delete": {
+        "summary": "从论文移除标签",
+        "description": "从论文移除标签 - 对应PaperDetail页面的标签管理",
+        "parameters": [
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功移除标签"
+          }
+        }
+      }
+    },
+    "/api/v1/collections": {
+      "get": {
+        "summary": "获取收藏夹列表",
+        "description": "获取所有收藏夹 - 对应Collections页面和Library页面的文件夹导航",
+        "responses": {
+          "200": {
+            "description": "成功获取收藏夹列表"
+          }
+        }
+      },
+      "post": {
+        "summary": "创建收藏夹",
+        "description": "创建新收藏夹 - 对应Collections页面的新建收藏夹按钮",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "parent_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true
+                  }
+                }
+              },
+              "example": {
+                "name": "机器学习材料发现",
+                "description": "使用ML方法发现新材料的文献汇总",
+                "parent_id": null
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功创建收藏夹"
+          }
+        }
+      }
+    },
+    "/api/v1/collections/{collection_id}/papers/{paper_id}": {
+      "post": {
+        "summary": "将论文添加到收藏夹",
+        "description": "将论文添加到收藏夹 - 对应Search页面的加入文献库按钮",
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功添加到收藏夹"
+          }
+        }
+      },
+      "delete": {
+        "summary": "从收藏夹移除论文",
+        "description": "从收藏夹移除论文 - 对应PaperDetail页面的收藏操作",
+        "parameters": [
+          {
+            "name": "collection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "paper_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功从收藏夹移除"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Paper": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "abstract": {
+            "type": "string"
+          },
+          "authors": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "affiliation": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "year": {
+            "type": "integer"
+          },
+          "venue": {
+            "type": "string"
+          },
+          "doi": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "processing", "completed", "failed"]
+          }
+        }
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          }
+        }
+      },
+      "Collection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "paper_count": {
+            "type": "integer"
+          }
+        }
+      }
+    }
+  }
+}
