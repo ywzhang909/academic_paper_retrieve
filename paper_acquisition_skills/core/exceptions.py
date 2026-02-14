@@ -44,6 +44,16 @@ class ExternalAPIError(PASException):
         )
 
 
+class DataSourceError(PASException):
+    """Data source error.
+
+    Raised when a data source (OpenAlex, Semantic Scholar, etc.) fails.
+    """
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, "data_source_error")
+
+
 class WorkflowError(PASException):
     """Workflow execution error."""
 

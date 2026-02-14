@@ -3,16 +3,14 @@ import { Link } from '@tanstack/react-router'
 import { MainLayout } from '@/components/layout/MainLayout'
 import { 
   Folder, 
-  Tag, 
   Upload, 
   MoreVertical,
   Search,
   Filter,
   Grid3X3,
-  List,
-  ChevronRight,
-  FileText
+  List
 } from 'lucide-react'
+import { papersApi, tagsApi } from '@/api/client'
 
 interface Paper {
   id: string
@@ -85,6 +83,82 @@ export function Library() {
       newSet.add(id)
     }
     setSelectedPapers(newSet)
+  }
+
+  // Handle export selected papers as BibTeX
+  const handleExport = async () => {
+    if (selectedPapers.size === 0) {
+      alert('请先选择要导出的文献')
+      return
+    }
+    try {
+      const paperIds = Array.from(selectedPapers)
+      const citations: string[] = []
+      
+      for (const paperId of paperIds) {
+        const citation = await papersApi.getCitation(paperId, 'bibtex')
+        citations.push(citation)
+      }
+      
+      const bibtexContent = citations.join('\n\n')
+      await navigator.clipboard.writeText(bibtexContent)
+      alert(`已导出 ${paperIds.length} 篇文献的 BibTeX 引用到剪贴板`)
+    } catch (error) {
+      console.error('Failed to export:', error)
+      alert('导出失败，请重试')
+    }
+  }
+
+  // Handle add tags to selected papers
+  const handleAddTags = async () => {
+    if (selectedPapers.size === 0) {
+      alert('请先选择要添加标签的文献')
+      return
+    }
+    const tagName = prompt('请输入标签名称:')
+    if (!tagName) return
+    
+    try {
+      // Create the tag first
+      const tag = await tagsApi.create({ name: tagName })
+      
+      // Add tag to all selected papers
+      const paperIds = Array.from(selectedPapers)
+      for (const paperId of paperIds) {
+        await tagsApi.addToPaper(paperId, tag.id)
+      }
+      
+      alert(`已添加标签 "${tagName}" 到 ${paperIds.length} 篇文献`)
+      setSelectedPapers(new Set())
+    } catch (error) {
+      console.error('Failed to add tags:', error)
+      alert('添加标签失败，请重试')
+    }
+  }
+
+  // Handle delete selected papers
+  const handleDelete = async () => {
+    if (selectedPapers.size === 0) {
+      alert('请先选择要删除的文献')
+      return
+    }
+    
+    const confirmDelete = confirm(`确定要删除选中的 ${selectedPapers.size} 篇文献吗？此操作不可撤销。`)
+    if (!confirmDelete) return
+    
+    try {
+      const paperIds = Array.from(selectedPapers)
+      for (const paperId of paperIds) {
+        await papersApi.delete(paperId)
+      }
+      
+      alert(`已删除 ${paperIds.length} 篇文献`)
+      setSelectedPapers(new Set())
+      // Optionally reload papers here
+    } catch (error) {
+      console.error('Failed to delete papers:', error)
+      alert('删除失败，请重试')
+    }
   }
 
   return (
@@ -186,13 +260,22 @@ export function Library() {
                 已选择 {selectedPapers.size} 篇文献
               </span>
               <div className="flex gap-2">
-                <button className="text-sm text-primary-700 hover:text-primary-800">
+                <button 
+                  className="text-sm text-primary-700 hover:text-primary-800"
+                  onClick={handleAddTags}
+                >
                   添加标签
                 </button>
-                <button className="text-sm text-primary-700 hover:text-primary-800">
+                <button 
+                  className="text-sm text-primary-700 hover:text-primary-800"
+                  onClick={handleExport}
+                >
                   导出
                 </button>
-                <button className="text-sm text-accent-700 hover:text-accent-800">
+                <button 
+                  className="text-sm text-accent-700 hover:text-accent-800"
+                  onClick={handleDelete}
+                >
                   删除
                 </button>
               </div>

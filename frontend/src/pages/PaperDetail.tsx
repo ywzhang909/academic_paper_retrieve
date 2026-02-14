@@ -1,22 +1,20 @@
-import React from 'react'
 import { useParams } from '@tanstack/react-router'
 import { MainLayout } from '@/components/layout/MainLayout'
 import { 
   ArrowLeft,
   Download,
   ExternalLink,
-  Quote,
   Share2,
   Bookmark,
-  Tag,
   FileText,
   Users,
   Calendar,
   Building2
 } from 'lucide-react'
+import { papersApi, collectionsApi } from '@/api/client'
 
 export function PaperDetail() {
-  const { paperId } = useParams({ from: '/papers/$paperId' })
+  const { paperId } = useParams({ from: '/papers/$paperId' }) as { paperId: string }
 
   // Mock data - would be fetched from API
   const paper = {
@@ -42,6 +40,53 @@ export function PaperDetail() {
     tags: ['GNN', 'Materials', 'Review', 'ML'],
     pdfUrl: '#',
     sourceUrl: 'https://www.nature.com/articles/s41563-024-01891-2',
+  }
+
+  // Handle PDF download
+  const handleDownload = async () => {
+    try {
+      await papersApi.download(paperId)
+    } catch (error) {
+      console.error('Failed to download PDF:', error)
+      alert('下载失败，请重试')
+    }
+  }
+
+  // Handle export citation in various formats
+  const handleExportCitation = async (format: 'bibtex' | 'ris' | 'endnote') => {
+    try {
+      const citation = await papersApi.getCitation(paperId, format)
+      await navigator.clipboard.writeText(citation)
+      alert(`${format.toUpperCase()} 引用已复制到剪贴板`)
+    } catch (error) {
+      console.error('Failed to export citation:', error)
+      alert('导出引用失败')
+    }
+  }
+
+  // Handle collection/ bookmark
+  const handleBookmark = async () => {
+    try {
+      const collections = await collectionsApi.list()
+      if (collections.length > 0) {
+        await collectionsApi.addPaper(collections[0].id, paperId)
+        alert('已添加到收藏夹')
+      } else {
+        const newCollection = await collectionsApi.create({ name: '我的收藏', description: '' })
+        await collectionsApi.addPaper(newCollection.id, paperId)
+        alert('已添加到新创建的收藏夹')
+      }
+    } catch (error) {
+      console.error('Failed to add to collection:', error)
+      alert('添加到收藏夹失败')
+    }
+  }
+
+  // Handle share
+  const handleShare = () => {
+    const url = window.location.href
+    navigator.clipboard.writeText(url)
+    alert('链接已复制到剪贴板')
   }
 
   return (
@@ -89,15 +134,15 @@ export function PaperDetail() {
             </div>
 
             <div className="flex gap-2">
-              <button className="btn-secondary gap-2">
+              <button className="btn-secondary gap-2" onClick={handleBookmark}>
                 <Bookmark className="w-4 h-4" />
                 收藏
               </button>
-              <button className="btn-secondary gap-2">
+              <button className="btn-secondary gap-2" onClick={handleShare}>
                 <Share2 className="w-4 h-4" />
                 分享
               </button>
-              <button className="btn-primary gap-2">
+              <button className="btn-primary gap-2" onClick={handleDownload}>
                 <Download className="w-4 h-4" />
                 PDF
               </button>
@@ -211,13 +256,22 @@ export function PaperDetail() {
             <div className="card p-4">
               <h3 className="font-medium text-neutral-900 mb-3">引用</h3>
               <div className="flex gap-2">
-                <button className="flex-1 btn-secondary text-xs">
+                <button 
+                  className="flex-1 btn-secondary text-xs"
+                  onClick={() => handleExportCitation('bibtex')}
+                >
                   BibTeX
                 </button>
-                <button className="flex-1 btn-secondary text-xs">
+                <button 
+                  className="flex-1 btn-secondary text-xs"
+                  onClick={() => handleExportCitation('ris')}
+                >
                   RIS
                 </button>
-                <button className="flex-1 btn-secondary text-xs">
+                <button 
+                  className="flex-1 btn-secondary text-xs"
+                  onClick={() => handleExportCitation('endnote')}
+                >
                   EndNote
                 </button>
               </div>

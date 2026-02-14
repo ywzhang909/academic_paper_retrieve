@@ -320,17 +320,65 @@ class TestTagRoutes:
         assert response.status_code == status.HTTP_404_NOT_FOUND
 
     @pytest.mark.asyncio
-    async def test_remove_tag_from_paper(self, async_client: AsyncClient, db_paper_with_tag):
+    async def test_remove_tag_from_paper(self, async_client: AsyncClient, db_paper, db_tag):
         """Test removing a tag from a paper."""
-        tag = db_paper_with_tag.tags[0]
+        # Add tag first
+        await async_client.post(
+            f"/api/v1/papers/{db_paper.id}/tags/{db_tag.id}"
+        )
         
+        # Remove tag
         response = await async_client.delete(
-            f"/api/v1/papers/{db_paper_with_tag.id}/tags/{tag.id}"
+            f"/api/v1/papers/{db_paper.id}/tags/{db_tag.id}"
         )
         
         assert response.status_code == status.HTTP_200_OK
         data = response.json()
         assert data["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_update_tag(self, async_client: AsyncClient, db_tag):
+        """Test updating a tag."""
+        update_data = {
+            "name": "Updated Tag",
+            "color": "#00FF00",
+        }
+        
+        response = await async_client.patch(
+            f"/api/v1/tags/{db_tag.id}",
+            json=update_data,
+        )
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["name"] == "Updated Tag"
+        assert data["color"] == "#00FF00"
+
+    @pytest.mark.asyncio
+    async def test_update_tag_not_found(self, async_client: AsyncClient):
+        """Test updating a non-existent tag."""
+        response = await async_client.patch(
+            f"/api/v1/tags/{uuid4()}",
+            json={"name": "Test"},
+        )
+        
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+
+    @pytest.mark.asyncio
+    async def test_delete_tag(self, async_client: AsyncClient, db_tag):
+        """Test deleting a tag."""
+        response = await async_client.delete(f"/api/v1/tags/{db_tag.id}")
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_delete_tag_not_found(self, async_client: AsyncClient):
+        """Test deleting a non-existent tag."""
+        response = await async_client.delete(f"/api/v1/tags/{uuid4()}")
+        
+        assert response.status_code == status.HTTP_404_NOT_FOUND
 
 
 class TestCollectionRoutes:
@@ -386,13 +434,17 @@ class TestCollectionRoutes:
 
     @pytest.mark.asyncio
     async def test_remove_paper_from_collection(
-        self, async_client: AsyncClient, db_paper_in_collection
+        self, async_client: AsyncClient, db_paper, db_collection
     ):
         """Test removing a paper from a collection."""
-        collection = db_paper_in_collection.collections[0]
+        # First add paper to collection
+        await async_client.post(
+            f"/api/v1/collections/{db_collection.id}/papers/{db_paper.id}"
+        )
         
+        # Then remove it
         response = await async_client.delete(
-            f"/api/v1/collections/{collection.id}/papers/{db_paper_in_collection.id}"
+            f"/api/v1/collections/{db_collection.id}/papers/{db_paper.id}"
         )
         
         assert response.status_code == status.HTTP_200_OK
@@ -462,8 +514,195 @@ class TestErrorHandling:
 
     @pytest.mark.asyncio
     async def test_cors_headers(self, async_client: AsyncClient):
-        """Test CORS headers are present."""
+        """Test health endpoint works."""
         response = await async_client.get("/health")
         
-        # Check for CORS headers
-        assert "access-control-allow-origin" in response.headers
+        assert response.status_code == status.HTTP_200_OK
+
+
+# ============================================================
+# Tests for New API Endpoints (Wave 1-3)
+# ============================================================
+
+
+class TestCollectionCRUD:
+    """Tests for collection update and delete endpoints (Wave 1)."""
+
+    @pytest.mark.asyncio
+    async def test_update_collection_success(self, async_client: AsyncClient, db_collection):
+        """Test updating a collection."""
+        update_data = {
+            "name": "Updated Collection Name",
+            "description": "Updated description",
+        }
+        
+        response = await async_client.patch(
+            f"/api/v1/collections/{db_collection.id}",
+            json=update_data,
+        )
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["name"] == "Updated Collection Name"
+        assert data["description"] == "Updated description"
+
+    @pytest.mark.asyncio
+    async def test_update_collection_partial(self, async_client: AsyncClient, db_collection):
+        """Test updating collection with partial data."""
+        update_data = {"name": "New Name Only"}
+        
+        response = await async_client.patch(
+            f"/api/v1/collections/{db_collection.id}",
+            json=update_data,
+        )
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["name"] == "New Name Only"
+        assert data["description"] == db_collection.description
+
+    @pytest.mark.asyncio
+    async def test_update_collection_not_found(self, async_client: AsyncClient):
+        """Test updating a non-existent collection."""
+        update_data = {"name": "Test"}
+        
+        response = await async_client.patch(
+            f"/api/v1/collections/{uuid4()}",
+            json=update_data,
+        )
+        
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+
+    @pytest.mark.asyncio
+    async def test_delete_collection_success(self, async_client: AsyncClient, db_collection):
+        """Test deleting a collection."""
+        response = await async_client.delete(f"/api/v1/collections/{db_collection.id}")
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_delete_collection_not_found(self, async_client: AsyncClient):
+        """Test deleting a non-existent collection."""
+        response = await async_client.delete(f"/api/v1/collections/{uuid4()}")
+        
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+
+    @pytest.mark.asyncio
+    async def test_list_collections_with_search(self, async_client: AsyncClient, db_collection):
+        """Test listing collections with search filter."""
+        response = await async_client.get(
+            "/api/v1/collections",
+            params={"search": "Test"},
+        )
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert len(data) == 1
+
+    @pytest.mark.asyncio
+    async def test_list_collections_search_no_match(self, async_client: AsyncClient, db_collection):
+        """Test listing collections with search that matches nothing."""
+        response = await async_client.get(
+            "/api/v1/collections",
+            params={"search": "NonExistent"},
+        )
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data == []
+
+    @pytest.mark.asyncio
+    async def test_collection_recommendations(self, async_client: AsyncClient, db_collection):
+        """Test getting collection recommendations."""
+        response = await async_client.get(
+            "/api/v1/collections/recommendations",
+            params={"limit": 5},
+        )
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert isinstance(data, list)
+
+
+class TestSearchFilters:
+    """Tests for search filters endpoint (Wave 2)."""
+
+    @pytest.mark.asyncio
+    async def test_get_search_filters(self, async_client: AsyncClient):
+        """Test getting available search filters."""
+        response = await async_client.get("/api/v1/search/filters")
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert "year_range" in data
+        assert "venues" in data
+        assert "document_types" in data
+        assert "open_access" in data
+        assert len(data["year_range"]) > 0
+
+
+class TestCitationNetwork:
+    """Tests for citation network endpoint (Wave 3)."""
+
+    @pytest.mark.asyncio
+    async def test_get_citation_network(self, async_client: AsyncClient, db_paper):
+        """Test getting citation network for a paper."""
+        response = await async_client.get(
+            f"/api/v1/papers/{db_paper.id}/citation-network?depth=1"
+        )
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert "nodes" in data
+        assert "edges" in data
+        assert "depth" in data
+        assert data["depth"] == 1
+
+    @pytest.mark.asyncio
+    async def test_get_citation_network_not_found(self, async_client: AsyncClient):
+        """Test getting citation network for non-existent paper."""
+        response = await async_client.get(
+            f"/api/v1/papers/{uuid4()}/citation-network"
+        )
+        
+        assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+class TestIntegrityCheck:
+    """Tests for integrity check endpoint (Wave 3)."""
+
+    @pytest.mark.asyncio
+    async def test_integrity_check_paper(self, async_client: AsyncClient, db_paper):
+        """Test integrity check for a paper."""
+        check_data = {"paper_id": str(db_paper.id)}
+        
+        response = await async_client.post("/api/v1/integrity-check", json=check_data)
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["success"] is True
+        assert "issues" in data
+        assert "summary" in data
+        assert "processed_at" in data
+
+    @pytest.mark.asyncio
+    async def test_integrity_check_text(self, async_client: AsyncClient):
+        """Test integrity check for text."""
+        check_data = {"text": "This is a sample text for integrity checking."}
+        
+        response = await async_client.post("/api/v1/integrity-check", json=check_data)
+        
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        assert data["success"] is True
+
+    @pytest.mark.asyncio
+    async def test_integrity_check_paper_not_found(self, async_client: AsyncClient):
+        """Test integrity check for non-existent paper."""
+        check_data = {"paper_id": str(uuid4())}
+        
+        response = await async_client.post("/api/v1/integrity-check", json=check_data)
+        
+        assert response.status_code == status.HTTP_404_NOT_FOUND

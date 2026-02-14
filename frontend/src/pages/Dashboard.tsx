@@ -1,4 +1,5 @@
 import React from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { MainLayout } from '@/components/layout/MainLayout'
 import { 
   FileText, 
@@ -10,25 +11,60 @@ import {
   ChevronRight,
   Plus
 } from 'lucide-react'
+import { collectionsApi, papersApi } from '@/api/client'
 
 export function Dashboard() {
-  const recentProjects = [
+  const navigate = useNavigate()
+  const [recentProjects, setRecentProjects] = React.useState([
     { name: '机器学习材料发现', count: 128, updated: '2小时前' },
     { name: '非线性光学综述', count: 89, updated: '1天前' },
     { name: '图神经网络调研', count: 256, updated: '3天前' },
-  ]
-
-  const recentPapers = [
+  ])
+  const [recentPapers, setRecentPapers] = React.useState([
     { title: 'Graph Neural Networks for Materials Discovery', authors: 'Smith et al.', year: 2024 },
     { title: 'Nonlinear Optical Properties of 2D Materials', authors: 'Chen et al.', year: 2024 },
     { title: 'Deep Learning for Scientific Discovery', authors: 'Johnson et al.', year: 2023 },
-  ]
+  ])
 
   const stats = [
     { label: '本周获取', value: 24, icon: FileText, color: 'bg-primary-100 text-primary-700' },
     { label: '分析网络', value: 3, icon: Network, color: 'bg-secondary-100 text-secondary-700' },
     { label: '生成报告', value: 1, icon: TrendingUp, color: 'bg-accent-100 text-accent-700' },
   ]
+
+  // Handle new project creation
+  const handleNewProject = async () => {
+    const name = prompt('请输入项目名称:')
+    if (name) {
+      try {
+        const newCollection = await collectionsApi.create({ name, description: '' })
+        setRecentProjects([{ name: newCollection.name, count: 0, updated: '刚刚' }, ...recentProjects])
+        navigate({ to: '/collections' })
+      } catch (error) {
+        console.error('Failed to create project:', error)
+        alert('创建项目失败，请重试')
+      }
+    }
+  }
+
+  // Handle view all collections
+  const handleViewAll = () => {
+    navigate({ to: '/collections' })
+  }
+
+  // Handle load more recommendations
+  const handleMoreRecommendations = async () => {
+    try {
+      const recommendations = await papersApi.recommendations(undefined, 20)
+      setRecentPapers(recommendations.map((r: { title: string; authors: { name: string }[]; year: number | null }) => ({
+        title: r.title,
+        authors: r.authors.map((a) => a.name).join(', '),
+        year: r.year || 2024,
+      })))
+    } catch (error) {
+      console.error('Failed to load recommendations:', error)
+    }
+  }
 
   return (
     <MainLayout>
@@ -43,7 +79,7 @@ export function Dashboard() {
               今天想研究什么领域？
             </p>
           </div>
-          <button className="btn-primary gap-2">
+          <button className="btn-primary gap-2" onClick={handleNewProject}>
             <Plus className="w-4 h-4" />
             新建项目
           </button>
@@ -93,7 +129,10 @@ export function Dashboard() {
               ))}
             </div>
             <div className="p-4 border-t border-neutral-200">
-              <button className="text-sm text-primary-700 font-medium hover:text-primary-800 flex items-center gap-1">
+              <button 
+                className="text-sm text-primary-700 font-medium hover:text-primary-800 flex items-center gap-1"
+                onClick={handleViewAll}
+              >
                 查看全部
                 <ChevronRight className="w-4 h-4" />
               </button>
@@ -121,7 +160,10 @@ export function Dashboard() {
               ))}
             </div>
             <div className="p-4 border-t border-neutral-200">
-              <button className="text-sm text-primary-700 font-medium hover:text-primary-800 flex items-center gap-1">
+              <button 
+                className="text-sm text-primary-700 font-medium hover:text-primary-800 flex items-center gap-1"
+                onClick={handleMoreRecommendations}
+              >
                 更多推荐
                 <ChevronRight className="w-4 h-4" />
               </button>

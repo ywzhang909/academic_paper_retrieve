@@ -5,51 +5,33 @@ import {
   MoreVertical,
   ChevronRight,
   Folder,
-  FileText,
   Search
 } from 'lucide-react'
-
-interface Collection {
-  id: string
-  name: string
-  description: string | null
-  paperCount: number
-  subcollections?: Collection[]
-}
-
-const collections: Collection[] = [
-  {
-    id: '1',
-    name: '机器学习材料发现',
-    description: '使用ML方法发现新材料的文献汇总',
-    paperCount: 128,
-    subcollections: [
-      { id: '1-1', name: '初筛文献', description: null, paperCount: 89 },
-      { id: '1-2', name: '精读文献', description: null, paperCount: 39 },
-    ],
-  },
-  {
-    id: '2',
-    name: '非线性光学综述',
-    description: '2D材料非线性光学性质研究',
-    paperCount: 89,
-    subcollections: [],
-  },
-  {
-    id: '3',
-    name: '图神经网络调研',
-    description: 'GNN在科学计算中的应用',
-    paperCount: 256,
-    subcollections: [
-      { id: '3-1', name: '基础理论', description: null, paperCount: 45 },
-      { id: '3-2', name: '应用案例', description: null, paperCount: 156 },
-      { id: '3-3', name: '待读清单', description: null, paperCount: 55 },
-    ],
-  },
-]
+import { collectionsApi, Collection } from '@/api/client'
 
 export function Collections() {
+  const [collections, setCollections] = React.useState<Collection[]>([])
+  const [searchQuery, setSearchQuery] = React.useState('')
   const [expanded, setExpanded] = React.useState<Set<string>>(new Set(['1', '3']))
+
+  // Load collections on mount
+  React.useEffect(() => {
+    loadCollections()
+  }, [])
+
+  // Load collections when search query changes
+  React.useEffect(() => {
+    loadCollections(searchQuery)
+  }, [searchQuery])
+
+  const loadCollections = async (search?: string) => {
+    try {
+      const data = await collectionsApi.list(search)
+      setCollections(data)
+    } catch (error) {
+      console.error('Failed to load collections:', error)
+    }
+  }
 
   const toggleExpand = (id: string) => {
     const newSet = new Set(expanded)
@@ -59,6 +41,29 @@ export function Collections() {
       newSet.add(id)
     }
     setExpanded(newSet)
+  }
+
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearchQuery(e.target.value)
+  }
+
+  // Handle new collection creation
+  const handleCreateCollection = async () => {
+    const name = prompt('请输入收藏夹名称:')
+    if (name) {
+      try {
+        await collectionsApi.create({ name, description: '' })
+        loadCollections(searchQuery)
+      } catch (error) {
+        console.error('Failed to create collection:', error)
+        alert('创建收藏夹失败，请重试')
+      }
+    }
+  }
+
+  // Handle new collection from empty state
+  const handleCreateFirstCollection = async () => {
+    await handleCreateCollection()
   }
 
   return (
@@ -74,7 +79,7 @@ export function Collections() {
               管理你的文献分类和项目
             </p>
           </div>
-          <button className="btn-primary gap-2">
+          <button className="btn-primary gap-2" onClick={handleCreateCollection}>
             <FolderPlus className="w-4 h-4" />
             新建收藏夹
           </button>
@@ -87,6 +92,8 @@ export function Collections() {
             type="text"
             placeholder="搜索收藏夹..."
             className="w-full pl-10 pr-4 py-2 bg-white border border-neutral-200 rounded-lg text-sm focus:ring-2 focus:ring-primary-500"
+            value={searchQuery}
+            onChange={handleSearchChange}
           />
         </div>
 
@@ -115,35 +122,13 @@ export function Collections() {
                 </div>
                 <div className="flex items-center gap-4">
                   <span className="text-sm text-neutral-500">
-                    {collection.paperCount} 篇文献
+                    {collection.paper_count} 篇文献
                   </span>
                   <button className="p-2 hover:bg-neutral-100 rounded-md">
                     <MoreVertical className="w-4 h-4 text-neutral-500" />
                   </button>
                 </div>
               </div>
-
-              {/* Subcollections */}
-              {expanded.has(collection.id) && collection.subcollections && (
-                <div className="border-t border-neutral-200">
-                  {collection.subcollections.map((sub) => (
-                    <div
-                      key={sub.id}
-                      className="flex items-center gap-3 p-4 pl-12 hover:bg-neutral-50 cursor-pointer"
-                    >
-                      <div className="w-8 h-8 bg-neutral-100 rounded-lg flex items-center justify-center">
-                        <FileText className="w-4 h-4 text-neutral-500" />
-                      </div>
-                      <div className="flex-1">
-                        <p className="font-medium text-neutral-900">{sub.name}</p>
-                      </div>
-                      <span className="text-sm text-neutral-500">
-                        {sub.paperCount} 篇
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
             </div>
           ))}
         </div>
@@ -158,7 +143,7 @@ export function Collections() {
             <p className="text-neutral-600 mt-1">
               创建收藏夹来组织你的文献
             </p>
-            <button className="btn-primary mt-4 gap-2">
+            <button className="btn-primary mt-4 gap-2" onClick={handleCreateFirstCollection}>
               <FolderPlus className="w-4 h-4" />
               创建第一个收藏夹
             </button>

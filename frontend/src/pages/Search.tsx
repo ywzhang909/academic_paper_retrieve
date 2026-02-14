@@ -1,28 +1,52 @@
 import React from 'react'
+import { Link } from '@tanstack/react-router'
 import { MainLayout } from '@/components/layout/MainLayout'
 import { 
   Search as SearchIcon,
   SlidersHorizontal,
-  BookOpen,
-  Calendar,
-  Building2,
-  FileCheck,
   X
 } from 'lucide-react'
+import { papersApi, collectionsApi } from '@/api/client'
 
 export function Search() {
   const [query, setQuery] = React.useState('')
   const [activeFilters, setActiveFilters] = React.useState<string[]>([])
   const [searchMode, setSearchMode] = React.useState<'simple' | 'semantic'>('semantic')
 
-  const addFilter = (filter: string) => {
-    if (!activeFilters.includes(filter)) {
-      setActiveFilters([...activeFilters, filter])
+  const removeFilter = (filter: string) => {
+    setActiveFilters(activeFilters.filter(f => f !== filter))
+  }
+
+  const handleCitation = async (paperId: string, format: 'plain' | 'bibtex' | 'ris' | 'endnote' = 'plain') => {
+    try {
+      const citation = await papersApi.getCitation(paperId, format)
+      // Show citation in alert or copy to clipboard
+      await navigator.clipboard.writeText(citation)
+      alert(`${format.toUpperCase()} 引用已复制到剪贴板`)
+    } catch (error) {
+      console.error('Failed to get citation:', error)
+      alert('获取引用失败')
     }
   }
 
-  const removeFilter = (filter: string) => {
-    setActiveFilters(activeFilters.filter(f => f !== filter))
+  // Handle add to collection
+  const handleAddToCollection = async (paperId: string) => {
+    try {
+      // For simplicity, we'll create a default collection or use first available
+      const collections = await collectionsApi.list()
+      if (collections.length > 0) {
+        await collectionsApi.addPaper(collections[0].id, paperId)
+        alert('已添加到收藏夹')
+      } else {
+        // Create a new collection first
+        const newCollection = await collectionsApi.create({ name: '我的收藏', description: '' })
+        await collectionsApi.addPaper(newCollection.id, paperId)
+        alert('已添加到新创建的收藏夹')
+      }
+    } catch (error) {
+      console.error('Failed to add to collection:', error)
+      alert('添加到收藏夹失败')
+    }
   }
 
   return (
@@ -194,6 +218,7 @@ export function Search() {
           {/* Result Cards */}
           {[
             {
+              id: '1',
               title: 'Graph Neural Networks for Predicting Nonlinear Optical Properties',
               authors: 'Y. Zhang, L. Chen, et al.',
               venue: 'Nature Materials',
@@ -202,6 +227,7 @@ export function Search() {
               reason: '该研究采用SchNet架构预测材料光学性质，与你描述的图神经网络应用高度相关',
             },
             {
+              id: '2',
               title: 'Crystal Graph Convolutional Neural Networks for Materials Property Prediction',
               authors: 'T. Xie, J. Grossman',
               venue: 'Physical Review Letters',
@@ -210,6 +236,7 @@ export function Search() {
               reason: '使用CGCNN结合DFT计算，特征工程策略详细，方法论可借鉴',
             },
             {
+              id: '3',
               title: 'Deep Learning Models for Optical Material Discovery',
               authors: 'S. Kumar, R. Singh, et al.',
               venue: 'Advanced Materials',
@@ -237,13 +264,23 @@ export function Search() {
                     <strong>匹配理由：</strong>{result.reason}
                   </p>
                   <div className="flex gap-2 mt-3">
-                    <button className="text-sm text-primary-700 hover:text-primary-800 font-medium">
+                    <Link 
+                      to="/papers/$paperId" 
+                      params={{ paperId: result.id }}
+                      className="text-sm text-primary-700 hover:text-primary-800 font-medium"
+                    >
                       查看详情
-                    </button>
-                    <button className="text-sm text-neutral-600 hover:text-neutral-800">
+                    </Link>
+                    <button 
+                      className="text-sm text-neutral-600 hover:text-neutral-800"
+                      onClick={() => handleAddToCollection(result.id)}
+                    >
                       加入文献库
                     </button>
-                    <button className="text-sm text-neutral-600 hover:text-neutral-800">
+                    <button 
+                      className="text-sm text-neutral-600 hover:text-neutral-800"
+                      onClick={() => handleCitation(result.id)}
+                    >
                       引用
                     </button>
                   </div>

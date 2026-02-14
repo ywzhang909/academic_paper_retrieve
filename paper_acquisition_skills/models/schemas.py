@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 
-class PaperStatus(str, Enum):
+class PaperStatus(StrEnum):
     """Paper processing status."""
 
     PENDING = "pending"
@@ -81,6 +81,16 @@ class PaperResponse(PaperInDB):
 
     tags: list[dict[str, Any]] = Field(default_factory=list)
 
+    @property
+    def authors_list(self) -> list[dict[str, Any]]:
+        """Get authors as list, handling None."""
+        return self.authors or []
+
+    @property
+    def keywords_list(self) -> list[str]:
+        """Get keywords as list, handling None."""
+        return self.keywords or []
+
 
 class PaperListResponse(BaseModel):
     """Paper list response."""
@@ -105,11 +115,20 @@ class TagCreate(TagBase):
     pass
 
 
+class TagUpdate(BaseModel):
+    """Update tag schema."""
+
+    name: str | None = None
+    color: str | None = None
+    description: str | None = None
+
+
 class TagResponse(TagBase):
     """Tag response schema."""
 
     id: UUID
     created_at: datetime
+    paper_count: int = 0
 
     class Config:
         from_attributes = True
@@ -127,6 +146,13 @@ class CollectionCreate(CollectionBase):
     """Create collection schema."""
 
     pass
+
+
+class CollectionUpdate(BaseModel):
+    """Update collection schema."""
+
+    name: str | None = None
+    description: str | None = None
 
 
 class CollectionResponse(CollectionBase):
@@ -202,3 +228,114 @@ class WorkflowStatus(BaseModel):
     created_at: datetime
     updated_at: datetime
     result: dict[str, Any] | None = None
+
+
+# Citation formats
+class CitationFormat(str, Enum):
+    """Citation format enumeration."""
+
+    BIBTEX = "bibtex"
+    RIS = "ris"
+    ENDNOTE = "endnote"
+    PLAIN = "plain"
+
+
+# Batch operations
+class BatchAction(str, Enum):
+    """Batch action enumeration."""
+
+    ADD_TAGS = "add_tags"
+    REMOVE_TAGS = "remove_tags"
+    ADD_TO_COLLECTION = "add_to_collection"
+    REMOVE_FROM_COLLECTION = "remove_from_collection"
+    DELETE = "delete"
+
+
+class BatchOperationRequest(BaseModel):
+    """Batch operation request schema."""
+
+    action: BatchAction
+    paper_ids: list[UUID]
+    tag_ids: list[UUID] | None = None
+    collection_id: UUID | None = None
+
+
+class BatchOperationResponse(BaseModel):
+    """Batch operation response schema."""
+
+    success: bool
+    processed_count: int
+    failed_count: int
+    message: str
+
+
+# Paper recommendations
+class PaperRecommendationResponse(BaseModel):
+    """Paper recommendation response schema."""
+
+    items: list[PaperResponse]
+    total: int
+    based_on: str | None = None
+
+
+# Citation network
+class CitationNetworkNode(BaseModel):
+    """Citation network node."""
+
+    id: UUID
+    title: str
+    year: int | None
+    citation_count: int = 0
+
+
+class CitationNetworkEdge(BaseModel):
+    """Citation network edge."""
+
+    source: UUID
+    target: UUID
+    type: str  # "cites" or "cited_by"
+
+
+class CitationNetworkResponse(BaseModel):
+    """Citation network response."""
+
+    nodes: list[CitationNetworkNode]
+    edges: list[CitationNetworkEdge]
+    depth: int
+
+
+# Search filters
+class SearchFiltersResponse(BaseModel):
+    """Search filters response."""
+
+    year_range: list[int]
+    venues: list[str]
+    document_types: list[str]
+    open_access: bool = True
+
+
+# Integrity check
+class IntegrityCheckRequest(BaseModel):
+    """Integrity check request."""
+
+    paper_id: UUID | None = None
+    text: str | None = None
+
+
+class IntegrityIssue(BaseModel):
+    """Integrity issue."""
+
+    type: str  # "similarity", "anomaly", "concern"
+    severity: str  # "low", "medium", "high"
+    description: str
+    source_paper: str | None = None
+    similarity_score: float | None = None
+
+
+class IntegrityCheckResponse(BaseModel):
+    """Integrity check response."""
+
+    success: bool
+    issues: list[IntegrityIssue] = []
+    summary: str
+    processed_at: datetime

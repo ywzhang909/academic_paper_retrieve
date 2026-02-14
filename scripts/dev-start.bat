@@ -1,69 +1,47 @@
 @echo off
 chcp 65001 >nul
 
-:: Paper Acquisition Skills - Local Development Environment Startup Script (Windows)
-:: Dependencies use Docker, frontend and backend run locally
-
 echo ==========================================
 echo Paper Acquisition Skills - Dev Environment
 echo ==========================================
 echo.
 
-:: Save current directory and change to project root
 pushd "%~dp0.."
 
-:: Verify we're in the right directory
-if not exist .env.example (
-    echo [ERROR] Cannot find .env.example in %CD%
-    popd
-    pause
-    exit /b 1
-)
+if not exist .env.example goto err_no_env_example
 
-:: Check Docker
 echo [1/7] Checking Docker status...
 docker info >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [ERROR] Docker is not running
-    echo Please start Docker Desktop
-    popd
-    pause
-    exit /b 1
-)
+if %errorlevel% neq 0 goto err_docker
+
 echo [OK] Docker is running
 echo.
 
-:: Create .env file
 echo [2/7] Checking environment configuration...
-if not exist .env (
-    if exist .env.example (
-        copy .env.example .env >nul
-        echo [OK] Created .env file (copied from .env.example)
-    ) else (
-        echo [ERROR] .env.example not found
-        popd
-        pause
-        exit /b 1
-    )
-) else (
-    echo [OK] .env file already exists
-)
+if exist .env goto step2_env_exists
+if not exist .env.example goto step2_err_no_example
+copy .env.example .env >nul
+echo [OK] Created .env file from .env.example
+goto step2_done
+
+:step2_env_exists
+echo [OK] .env file already exists
+goto step2_done
+
+:step2_err_no_example
+echo [ERROR] .env.example not found
+goto error_end
+
+:step2_done
 echo.
 
-:: Start infrastructure services
 echo [3/7] Starting infrastructure services...
 echo Starting PostgreSQL, Meilisearch, Redis...
 docker-compose -f docker-compose.infra.yml up -d
-if %errorlevel% neq 0 (
-    echo [ERROR] Failed to start infrastructure services
-    popd
-    pause
-    exit /b 1
-)
+if %errorlevel% neq 0 goto err_docker_compose
 echo [OK] Infrastructure services started
 echo.
 
-:: Wait for services to be ready
 echo [4/7] Waiting for services to be ready...
 echo Waiting for PostgreSQL...
 :wait_postgres
@@ -93,7 +71,6 @@ if %errorlevel% neq 0 (
 echo [OK] Redis is ready
 echo.
 
-:: Check uv and Python environment
 echo [5/7] Checking Python environment...
 where uv >nul 2>&1
 if %errorlevel% neq 0 (
@@ -102,32 +79,22 @@ if %errorlevel% neq 0 (
     set "PATH=%USERPROFILE%\.cargo\bin;%PATH%"
 )
 
-:: Create virtual environment
 if not exist .venv (
     echo [INFO] Creating virtual environment...
     uv venv
 )
 
-:: Check and install Python dependencies
 echo [INFO] Checking Python dependencies...
-call .venv\Scripts\activate.bat
+set "PATH=%CD%\.venv\Scripts;%PATH%"
+python -c "import fastapi"
 if %errorlevel% neq 0 (
-    echo [ERROR] Failed to activate virtual environment
-    popd
-    pause
-    exit /b 1
-)
-
-python -c "import fastapi" >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [INFO] Installing dependencies (first time may take a few minutes)...
+    echo [INFO] Installing dependencies...
     uv pip install -e ".[dev]"
 )
 
 echo [OK] Python environment is ready
 echo.
 
-:: Run database migrations
 echo [6/7] Running database migrations...
 call alembic upgrade head
 if %errorlevel% equ 0 (
@@ -137,20 +104,13 @@ if %errorlevel% equ 0 (
 )
 echo.
 
-:: Check frontend environment
 echo [7/7] Checking frontend environment...
 where node >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [ERROR] Node.js is not installed
-    echo Please install Node.js 20+: https://nodejs.org/
-    popd
-    pause
-    exit /b 1
-)
+if %errorlevel% neq 0 goto err_no_node
 
 cd frontend
 if not exist node_modules (
-    echo [INFO] Installing frontend dependencies (first time may take a few minutes)...
+    echo [INFO] Installing frontend dependencies...
     npm install
 )
 
@@ -190,3 +150,27 @@ echo   scripts\dev-status.bat   View service status
 echo.
 popd
 pause
+exit /b 0
+
+:err_no_env_example
+echo [ERROR] Cannot find .env.example in %CD%
+goto error_end
+
+:err_docker
+echo [ERROR] Docker is not running
+echo Please start Docker Desktop
+goto error_end
+
+:err_docker_compose
+echo [ERROR] Failed to start infrastructure services
+goto error_end
+
+:err_no_node
+echo [ERROR] Node.js is not installed
+echo Please install Node.js 20+: https://nodejs.org/
+goto error_end
+
+:error_end
+popd
+pause
+exit /b 1

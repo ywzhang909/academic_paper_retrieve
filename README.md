@@ -33,18 +33,18 @@ Paper Acquisition Skills (PAS) 是一个开源的学术文献智能处理工具�
 
 ### 后端技能模块
 
-| 技能模块        | 功能描述                            | 状态   |
-| --------------- | ----------------------------------- | ------ |
-| `pas-metadata`  | PDF元数据提取（DOI/标题/作者/摘要） | 待确认 |
-| `pas-citation`  | 引文网络构建（前向/后向引用分析）   | 待确认 |
-| `pas-discover`  | 智能论文推荐（自然语言语义搜索）    | 待确认 |
-| `pas-download`  | PDF全文获取（多源聚合下载）         | 待确认 |
-| `pas-manage`    | 智能文献管理（去重/分类/标签）      | 待确认 |
-| `pas-trends`    | 研究趋势洞察（热点识别/演进预测）   | 待确认 |
-| `pas-profile`   | 作者与机构画像（学术影响力分析）    | 待确认 |
-| `pas-venue`     | 期刊会议选投（智能推荐/录用预测）   | 待确认 |
-| `pas-parse`     | 全文深度解析（方法/结果/数据提取）  | 待确认 |
-| `pas-integrity` | 科研诚信检测（抄袭/篡改/异常识别）  | 待确认 |
+| 技能模块        | 功能描述                            | 状态   | 备注                          |
+| --------------- | ----------------------------------- | ------ | ----------------------------- |
+| `pas-metadata`  | PDF元数据提取（DOI/标题/作者/摘要） | 🟢部分实现 | 基本提取功能，已可使用        |
+| `pas-citation`  | 引文网络构建（前向/后向引用分析）   | 🔴未实现 | 计划功能                      |
+| `pas-discover`  | 智能论文推荐（自然语言语义搜索）    | 🟡框架 | 基础搜索已实现，语义搜索TODO   |
+| `pas-download`  | PDF全文获取（多源聚合下载）         | 🔴未实现 | 计划功能                      |
+| `pas-manage`    | 智能文献管理（去重/分类/标签）      | 🟢部分实现 | CRUD已完成，去重/分类TODO     |
+| `pas-trends`    | 研究趋势洞察（热点识别/演进预测）   | 🔴未实现 | 计划功能                      |
+| `pas-profile`   | 作者与机构画像（学术影响力分析）    | 🔴未实现 | 计划功能                      |
+| `pas-venue`     | 期刊会议选投（智能推荐/录用预测）   | 🔴未实现 | 计划功能                      |
+| `pas-parse`     | 全文深度解析（方法/结果/数据提取）  | 🟡框架 | 仅基本文本提取，深度解析TODO  |
+| `pas-integrity` | 科研诚信检测（抄袭/篡改/异常识别）  | 🔴未实现 | 计划功能                      |
 
 ### 前端界面模块
 
@@ -62,6 +62,36 @@ Paper Acquisition Skills (PAS) 是一个开源的学术文献智能处理工具�
 * fastapi
 * fastapi-mpc
 * openai
+
+## 实现状态详情
+
+### 🟢 已实现功能（可用）
+
+| 模块 | 文件 | 功能 |
+|------|------|------|
+| `pas-metadata` | `skills/metadata_extractor.py` | PDF元数据提取（标题、作者、DOI、摘要、关键词）、全文提取 |
+| `pas-manage` | `services/paper_service.py`, `api/routes.py` | 论文CRUD、标签管理、收藏夹管理、文件上传 |
+| 数据库层 | `models/paper.py`, `db/session.py` | PostgreSQL + SQLAlchemy 异步ORM |
+
+### 🟡 框架/TODO 功能
+
+| 模块 | 文件 | 状态 |
+|------|------|------|
+| `pas-discover` | `services/paper_service.py:search()` | 基础搜索已实现（数据库LIKE），语义搜索待集成Meilisearch |
+| `pas-parse` | `skills/metadata_extractor.py:extract_full_text()` | 仅基本文本提取，无结构化解析 |
+| 搜索建议 | `api/routes.py:search_suggestions()` | 返回空数组，待实现 |
+| 后台任务 | `services/paper_service.py:upload_pdf()` | 注释TODO：需集成Celery/Prefect |
+
+### 🔴 未实现功能（计划中）
+
+| 模块 | 功能描述 |
+|------|----------|
+| `pas-citation` | 引文网络构建（前向/后向引用分析） |
+| `pas-download` | PDF全文获取（多源聚合下载） |
+| `pas-trends` | 研究趋势洞察（热点识别/演进预测） |
+| `pas-profile` | 作者与机构画像（学术影响力分析） |
+| `pas-venue` | 期刊会议选投（智能推荐/录用预测） |
+| `pas-integrity` | 科研诚信检测（抄袭/篡改/异常识别） |
 
 ---
 
