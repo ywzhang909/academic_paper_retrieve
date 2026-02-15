@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from paper_acquisition_skills.api.routes import router
+from paper_acquisition_skills.api.routes import api_router
 from paper_acquisition_skills.core.config import get_settings
 from paper_acquisition_skills.core.exceptions import NotFoundError, PASException
 
@@ -62,7 +62,7 @@ app.add_middleware(
 )
 
 # Include API routes
-app.include_router(router, tags=["api"])
+app.include_router(api_router, tags=["api"])
 
 
 @app.get("/")

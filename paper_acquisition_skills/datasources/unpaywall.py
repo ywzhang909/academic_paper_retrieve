@@ -12,8 +12,8 @@ from __future__ import annotations
 from paper_acquisition_skills.datasources.base import (
     BaseDataSource,
     DataSourceCapability,
-    DataSourceResult,
     DataSourceRegistry,
+    DataSourceResult,
 )
 
 

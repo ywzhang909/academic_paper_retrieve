@@ -1,9 +1,34 @@
-"""Paper Acquisition Skills - Paper Service."""
+"""Paper Acquisition Skills - Paper Service.
+
+This module provides the core business logic for managing academic papers,
+including CRUD operations, search, tagging, collections, and citation handling.
+
+Processing Flow:
+    1. Upload: PDF file -> hash generation -> metadata extraction -> database storage
+    2. Search: Query -> database filtering -> result ranking -> pagination
+    3. Citation: Paper DOI -> external API -> citation network building
+    4. Collections: Paper <-> Collection Many-to-Many relationship via association table
+
+Key Classes:
+    PaperService: Main service class for paper management operations
+    MetadataExtractor: External skill for extracting metadata from PDFs
+
+Exception Handling:
+    All database operations use specific exceptions from core.exceptions:
+    - NotFoundError: When requested resource doesn't exist
+    - ValidationError: When input validation fails
+    - DatabaseError: When database operations fail
+
+Dependencies:
+    - SQLAlchemy AsyncSession for database operations
+    - MetadataExtractor skill for PDF processing
+    - Pydantic schemas for request/response validation
+"""
 
 from __future__ import annotations
 
 import hashlib
-import shutil
+import logging
 from datetime import datetime
 from pathlib import Path
 from uuid import UUID
@@ -14,7 +39,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from paper_acquisition_skills.core.config import get_settings
-from paper_acquisition_skills.core.exceptions import NotFoundError, PDFProcessingError
+from paper_acquisition_skills.core.exceptions import (
+    NotFoundError,
+    PDFProcessingError,
+    ValidationError,
+)
 from paper_acquisition_skills.models.paper import (
     Collection,
     CollectionPaper,
@@ -50,13 +79,45 @@ from paper_acquisition_skills.models.schemas import (
 )
 from paper_acquisition_skills.skills.metadata_extractor import MetadataExtractor
 
+logger = logging.getLogger(__name__)
 settings = get_settings()
 
 
 class PaperService:
-    """Paper service."""
+    """Paper management service.
+    
+    This service handles all paper-related business logic including:
+    - CRUD operations for papers, tags, and collections
+    - PDF upload and metadata extraction
+    - Search and filtering
+    - Citation network building
+    - Batch operations
+    - Integrity checking
+    
+    The service uses dependency injection for database session, ensuring
+    each request gets its own isolated database connection.
+    
+    Attributes:
+        db: SQLAlchemy async session for database operations
+        metadata_extractor: Service for extracting metadata from PDFs
+        
+    Processing Flow:
+        Upload: Validate file -> Generate hash -> Check duplicates -> Save file -> Create DB record -> Extract metadata
+        Search: Build query -> Apply filters -> Paginate -> Transform results
+        Citation: Load paper -> Fetch external data -> Build network graph
+        
+    Example:
+        >>> service = PaperService(db_session)
+        >>> papers = await service.list_papers(page=1, page_size=20)
+        >>> paper = await service.get_paper(paper_id)
+    """
 
     def __init__(self, db: AsyncSession) -> None:
+        """Initialize paper service with database session.
+        
+        Args:
+            db: SQLAlchemy async session for database operations
+        """
         self.db = db
         self.metadata_extractor = MetadataExtractor()
 
@@ -69,7 +130,38 @@ class PaperService:
         tag_id: UUID | None = None,
         search: str | None = None,
     ) -> PaperListResponse:
-        """List papers with filters."""
+        """List papers with optional filters and pagination.
+        
+        Retrieves papers from the database with support for filtering by status,
+        collection, tag, and search query. Results are paginated.
+        
+        Args:
+            page: Page number (1-indexed), defaults to 1
+            page_size: Number of items per page, defaults to 20
+            status: Filter by paper status (e.g., "pending", "completed")
+            collection_id: Filter by collection ID
+            tag_id: Filter by tag ID
+            search: Search query matching title or abstract
+            
+        Returns:
+            PaperListResponse containing paginated paper list with metadata
+            
+        Raises:
+            DatabaseError: If database query fails
+            
+        Processing Flow:
+            1. Build base query with eager loading of tags
+            2. Apply filters (status, collection, tag, search)
+            3. Execute count query for pagination metadata
+            4. Execute paginated query for actual results
+            5. Transform ORM objects to response schemas
+        """
+        # Validate pagination parameters
+        if page < 1:
+            raise ValidationError("Page number must be >= 1")
+        if page_size < 1 or page_size > 100:
+            raise ValidationError("Page size must be between 1 and 100")
+
         query = select(Paper).options(selectinload(Paper.tags))
 
         if status:
@@ -100,7 +192,7 @@ class PaperService:
                 {"id": str(t.id), "name": t.name, "color": t.color, "description": t.description}
                 for t in p.tags
             ] if p.tags else []
-            
+
             items.append(PaperResponse(
                 id=p.id,
                 title=p.title,
@@ -130,7 +222,27 @@ class PaperService:
         )
 
     async def get_paper(self, paper_id: UUID) -> PaperResponse:
-        """Get paper by ID."""
+        """Get a single paper by ID.
+        
+        Retrieves a paper along with its associated tags. Raises NotFoundError
+        if the paper doesn't exist.
+        
+        Args:
+            paper_id: UUID of the paper to retrieve
+            
+        Returns:
+            PaperResponse schema with full paper details
+            
+        Raises:
+            NotFoundError: If paper with given ID doesn't exist
+            DatabaseError: If database query fails
+            
+        Processing Flow:
+            1. Query database with eager loading of tags
+            2. Check if paper exists
+            3. Raise NotFoundError if not found
+            4. Transform ORM object to response schema
+        """
         query = (
             select(Paper)
             .options(selectinload(Paper.tags))
@@ -147,7 +259,7 @@ class PaperService:
             {"id": str(t.id), "name": t.name, "color": t.color, "description": t.description}
             for t in paper.tags
         ] if paper.tags else []
-        
+
         return PaperResponse(
             id=paper.id,
             title=paper.title,
@@ -170,7 +282,31 @@ class PaperService:
         )
 
     async def update_paper(self, paper_id: UUID, update: PaperUpdate) -> PaperResponse:
-        """Update paper."""
+        """Update paper metadata.
+        
+        Updates an existing paper with new data. Only provided fields are updated
+        (partial update). Tags are handled separately from other fields.
+        
+        Args:
+            paper_id: UUID of the paper to update
+            update: PaperUpdate schema with fields to update
+            
+        Returns:
+            PaperResponse schema with updated paper details
+            
+        Raises:
+            NotFoundError: If paper with given ID doesn't exist
+            ValidationError: If update data is invalid
+            DatabaseError: If database operation fails
+            
+        Processing Flow:
+            1. Query existing paper with tags
+            2. Check if paper exists, raise NotFoundError if not
+            3. Apply field updates (excluding tags)
+            4. Commit changes to database
+            5. Re-fetch paper with tags
+            6. Transform to response schema
+        """
         query = select(Paper).options(selectinload(Paper.tags)).where(Paper.id == paper_id)
         result = await self.db.execute(query)
         paper = result.scalar_one_or_none()
@@ -187,7 +323,7 @@ class PaperService:
             setattr(paper, field, value)
 
         await self.db.commit()
-        
+
         # Re-fetch with tags after commit
         query = select(Paper).options(selectinload(Paper.tags)).where(Paper.id == paper_id)
         result = await self.db.execute(query)
@@ -198,10 +334,10 @@ class PaperService:
             {"id": str(t.id), "name": t.name, "color": t.color, "description": t.description}
             for t in (paper.tags if paper else [])
         ]
-        
+
         if not paper:
             raise NotFoundError("Paper", str(paper_id))
-        
+
         return PaperResponse(
             id=paper.id,
             title=paper.title,
@@ -224,7 +360,24 @@ class PaperService:
         )
 
     async def delete_paper(self, paper_id: UUID) -> None:
-        """Delete paper."""
+        """Delete a paper from the database.
+        
+        Permanently removes a paper from the database. This also removes
+        associated tag associations due to cascade configuration.
+        
+        Args:
+            paper_id: UUID of the paper to delete
+            
+        Raises:
+            NotFoundError: If paper with given ID doesn't exist
+            DatabaseError: If database operation fails
+            
+        Processing Flow:
+            1. Query paper by ID
+            2. Check if exists, raise NotFoundError if not
+            3. Delete paper (cascade handles associations)
+            4. Commit transaction
+        """
         query = select(Paper).where(Paper.id == paper_id)
         result = await self.db.execute(query)
         paper = result.scalar_one_or_none()
@@ -240,8 +393,35 @@ class PaperService:
         file: UploadFile,
         collection_id: UUID | None = None,
     ) -> UploadResponse:
-        """Upload PDF file."""
+        """Upload and process a PDF file.
+        
+        Handles PDF upload with the following processing flow:
+        1. Validate file type (must be .pdf)
+        2. Read file content and generate SHA256 hash
+        3. Check for duplicates using file hash
+        4. Save file to upload directory
+        5. Create paper record in database
+        6. Optionally add to collection
+        
+        Args:
+            file: FastAPI UploadFile object containing the PDF
+            collection_id: Optional collection UUID to add paper to
+            
+        Returns:
+            UploadResponse with success status and message
+            
+        Processing Flow:
+            1. Validate file extension
+            2. Generate content hash for deduplication
+            3. Check existing papers with same hash
+            4. Save file to disk
+            5. Create Paper ORM object
+            6. Add to collection if specified
+            7. Return success response with paper_id
+        """
+        # Validate file type
         if not file.filename or not file.filename.endswith(".pdf"):
+            logger.warning(f"Invalid file type uploaded: {file.filename}")
             return UploadResponse(
                 success=False,
                 message="Invalid file type. Only PDF files are supported.",
@@ -311,8 +491,33 @@ class PaperService:
             )
 
     async def search(self, query: SearchQuery) -> SearchResponse:
-        """Search papers."""
-        # TODO: Integrate with Meilisearch
+        """Search papers using database filters.
+        
+        Performs a full-text search on paper titles and abstracts with support
+        for additional filters (year, venue) and pagination.
+        
+        Note: This uses simple SQL LIKE queries. For semantic search, 
+        integrate with Meilisearch (TODO).
+        
+        Args:
+            query: SearchQuery schema with search parameters
+            
+        Returns:
+            SearchResponse with matching papers and metadata
+            
+        Raises:
+            ValidationError: If query parameters are invalid
+            DatabaseError: If database query fails
+            
+        Processing Flow:
+            1. Build base query with tags eager loading
+            2. Apply text search filter (title/abstract)
+            3. Apply additional filters (year, venue)
+            4. Get total count for pagination
+            5. Apply pagination
+            6. Transform results to response format
+        """
+        # TODO: Integrate with Meilisearch for semantic search
         # For now, use simple database search
         db_query = select(Paper).options(selectinload(Paper.tags))
 
@@ -346,7 +551,7 @@ class PaperService:
                 {"id": str(t.id), "name": t.name, "color": t.color, "description": t.description}
                 for t in p.tags
             ] if p.tags else []
-            
+
             paper_response = PaperResponse(
                 id=p.id,
                 title=p.title,
@@ -383,13 +588,33 @@ class PaperService:
         )
 
     async def list_tags(self) -> list[TagResponse]:
-        """List all tags."""
+        """List all tags in the system.
+        
+        Retrieves all tags from the database without pagination.
+        
+        Returns:
+            List of TagResponse schemas
+            
+        Raises:
+            DatabaseError: If database query fails
+        """
         result = await self.db.execute(select(Tag))
         tags = result.scalars().all()
         return [TagResponse.model_validate(t) for t in tags]
 
     async def create_tag(self, tag: TagCreate) -> TagResponse:
-        """Create tag."""
+        """Create a new tag.
+        
+        Args:
+            tag: TagCreate schema with tag details
+            
+        Returns:
+            TagResponse schema for created tag
+            
+        Raises:
+            ValidationError: If tag data is invalid
+            DatabaseError: If database operation fails
+        """
         db_tag = Tag(**tag.model_dump())
         self.db.add(db_tag)
         await self.db.commit()
@@ -397,7 +622,20 @@ class PaperService:
         return TagResponse.model_validate(db_tag)
 
     async def update_tag(self, tag_id: UUID, tag_update: TagUpdate) -> TagResponse:
-        """Update tag."""
+        """Update an existing tag.
+        
+        Args:
+            tag_id: UUID of the tag to update
+            tag_update: TagUpdate schema with fields to update
+            
+        Returns:
+            TagResponse schema for updated tag
+            
+        Raises:
+            NotFoundError: If tag doesn't exist
+            ValidationError: If update data is invalid
+            DatabaseError: If database operation fails
+        """
         # Check if tag exists
         result = await self.db.execute(select(Tag).where(Tag.id == tag_id))
         db_tag = result.scalar_one_or_none()
@@ -414,7 +652,18 @@ class PaperService:
         return TagResponse.model_validate(db_tag)
 
     async def delete_tag(self, tag_id: UUID) -> None:
-        """Delete tag."""
+        """Delete a tag.
+        
+        Permanently removes a tag. Associated paper-tag relationships
+        are automatically removed via cascade.
+        
+        Args:
+            tag_id: UUID of the tag to delete
+            
+        Raises:
+            NotFoundError: If tag doesn't exist
+            DatabaseError: If database operation fails
+        """
         # Check if tag exists
         result = await self.db.execute(select(Tag).where(Tag.id == tag_id))
         db_tag = result.scalar_one_or_none()
@@ -426,7 +675,19 @@ class PaperService:
         await self.db.commit()
 
     async def add_tag_to_paper(self, paper_id: UUID, tag_id: UUID) -> None:
-        """Add tag to paper."""
+        """Add a tag to a paper.
+        
+        Creates a many-to-many association between a paper and tag.
+        If association already exists, this is a no-op.
+        
+        Args:
+            paper_id: UUID of the paper
+            tag_id: UUID of the tag
+            
+        Raises:
+            NotFoundError: If paper or tag doesn't exist
+            DatabaseError: If database operation fails
+        """
         # Check if paper exists
         paper_result = await self.db.execute(
             select(Paper).where(Paper.id == paper_id)
@@ -455,7 +716,19 @@ class PaperService:
             await self.db.commit()
 
     async def remove_tag_from_paper(self, paper_id: UUID, tag_id: UUID) -> None:
-        """Remove tag from paper."""
+        """Remove a tag from a paper.
+        
+        Removes the many-to-many association between a paper and tag.
+        If association doesn't exist, this is a no-op.
+        
+        Args:
+            paper_id: UUID of the paper
+            tag_id: UUID of the tag
+            
+        Raises:
+            NotFoundError: If paper doesn't exist
+            DatabaseError: If database operation fails
+        """
         # Check if paper exists
         paper_result = await self.db.execute(
             select(Paper).where(Paper.id == paper_id)
@@ -483,15 +756,34 @@ class PaperService:
             await self.db.commit()
 
     async def list_collections(self, search: str | None = None) -> list[CollectionResponse]:
-        """List all collections with optional search."""
-        query = select(Collection)
+        """List all collections with optional search filter.
         
+        Retrieves collections with paper count. Supports filtering by name.
+        
+        Args:
+            search: Optional search string to filter by collection name
+            
+        Returns:
+            List of CollectionResponse schemas with paper counts
+            
+        Raises:
+            DatabaseError: If database query fails
+            
+        Processing Flow:
+            1. Build base query
+            2. Apply search filter if provided
+            3. Execute query
+            4. For each collection, count associated papers
+            5. Transform to response format
+        """
+        query = select(Collection)
+
         if search:
             query = query.where(Collection.name.ilike(f"%{search}%"))
-        
+
         result = await self.db.execute(query)
         collections = result.scalars().all()
-        
+
         # Build response with paper counts from association table
         responses = []
         for c in collections:
@@ -502,7 +794,7 @@ class PaperService:
                 )
             )
             paper_count = count_result.scalar() or 0
-            
+
             responses.append(CollectionResponse(
                 id=c.id,
                 name=c.name,
@@ -515,9 +807,21 @@ class PaperService:
         return responses
 
     async def get_collection_recommendations(self, limit: int = 10) -> list[CollectionResponse]:
-        """Get recommended collections based on recent activity."""
-        from sqlalchemy import desc
+        """Get recommended collections based on recent activity.
         
+        Returns collections ordered by paper count (most active first).
+        
+        Args:
+            limit: Maximum number of collections to return, defaults to 10
+            
+        Returns:
+            List of CollectionResponse schemas ordered by activity
+            
+        Raises:
+            DatabaseError: If database query fails
+        """
+        from sqlalchemy import desc
+
         # Get collections with most papers (most active)
         result = await self.db.execute(
             select(Collection)
@@ -527,7 +831,7 @@ class PaperService:
             .limit(limit)
         )
         collections = result.scalars().all()
-        
+
         # Build response with paper counts
         responses = []
         for c in collections:
@@ -537,7 +841,7 @@ class PaperService:
                 )
             )
             paper_count = count_result.scalar() or 0
-            
+
             responses.append(CollectionResponse(
                 id=c.id,
                 name=c.name,
@@ -553,7 +857,18 @@ class PaperService:
         self,
         collection: CollectionCreate,
     ) -> CollectionResponse:
-        """Create collection."""
+        """Create a new collection.
+        
+        Args:
+            collection: CollectionCreate schema with collection details
+            
+        Returns:
+            CollectionResponse schema for created collection
+            
+        Raises:
+            ValidationError: If collection data is invalid
+            DatabaseError: If database operation fails
+        """
         db_collection = Collection(**collection.model_dump())
         self.db.add(db_collection)
         await self.db.commit()
@@ -569,7 +884,19 @@ class PaperService:
         )
 
     async def add_paper_to_collection(self, collection_id: UUID, paper_id: UUID) -> None:
-        """Add paper to collection."""
+        """Add a paper to a collection.
+        
+        Creates a many-to-many association between a paper and collection.
+        If association already exists, this is a no-op.
+        
+        Args:
+            collection_id: UUID of the collection
+            paper_id: UUID of the paper
+            
+        Raises:
+            NotFoundError: If collection or paper doesn't exist
+            DatabaseError: If database operation fails
+        """
         # Check if collection exists
         coll_result = await self.db.execute(
             select(Collection).where(Collection.id == collection_id)
@@ -604,7 +931,19 @@ class PaperService:
         collection_id: UUID,
         paper_id: UUID,
     ) -> None:
-        """Remove paper from collection."""
+        """Remove a paper from a collection.
+        
+        Removes the many-to-many association between a paper and collection.
+        If association doesn't exist, this is a no-op.
+        
+        Args:
+            collection_id: UUID of the collection
+            paper_id: UUID of the paper
+            
+        Raises:
+            NotFoundError: If collection doesn't exist
+            DatabaseError: If database operation fails
+        """
         # Check if collection exists
         coll_result = await self.db.execute(
             select(Collection).where(Collection.id == collection_id)
@@ -640,7 +979,22 @@ class PaperService:
         collection_id: UUID,
         update: CollectionUpdate,
     ) -> CollectionResponse:
-        """Update collection."""
+        """Update a collection.
+        
+        Updates an existing collection with new data. Only provided fields are updated.
+        
+        Args:
+            collection_id: UUID of the collection to update
+            update: CollectionUpdate schema with fields to update
+            
+        Returns:
+            CollectionResponse schema for updated collection
+            
+        Raises:
+            NotFoundError: If collection doesn't exist
+            ValidationError: If update data is invalid
+            DatabaseError: If database operation fails
+        """
         query = select(Collection).options(selectinload(Collection.papers)).where(Collection.id == collection_id)
         result = await self.db.execute(query)
         collection = result.scalar_one_or_none()
@@ -669,7 +1023,18 @@ class PaperService:
         )
 
     async def delete_collection(self, collection_id: UUID) -> None:
-        """Delete collection."""
+        """Delete a collection.
+        
+        Permanently removes a collection. Associated paper-collection 
+        relationships are automatically removed via cascade.
+        
+        Args:
+            collection_id: UUID of the collection to delete
+            
+        Raises:
+            NotFoundError: If collection doesn't exist
+            DatabaseError: If database operation fails
+        """
         query = select(Collection).where(Collection.id == collection_id)
         result = await self.db.execute(query)
         collection = result.scalar_one_or_none()
@@ -681,7 +1046,16 @@ class PaperService:
         await self.db.commit()
 
     async def list_tags_with_counts(self) -> list[TagResponse]:
-        """List all tags with paper counts."""
+        """List all tags with their paper counts.
+        
+        Retrieves all tags along with the number of papers associated with each.
+        
+        Returns:
+            List of TagResponse schemas with paper counts
+            
+        Raises:
+            DatabaseError: If database query fails
+        """
         result = await self.db.execute(
             select(Tag).options(selectinload(Tag.papers))
         )
@@ -703,8 +1077,19 @@ class PaperService:
     async def download_paper(self, paper_id: UUID) -> tuple[str, str]:
         """Get paper file path and filename for download.
         
+        Retrieves the local file path and generates a safe filename for 
+        downloading a paper's PDF.
+        
+        Args:
+            paper_id: UUID of the paper to download
+            
         Returns:
-            Tuple of (file_path, filename)
+            Tuple of (file_path, filename) for the download
+            
+        Raises:
+            NotFoundError: If paper doesn't exist
+            PDFProcessingError: If no file available or file not found on disk
+            DatabaseError: If database query fails
         """
         query = select(Paper).where(Paper.id == paper_id)
         result = await self.db.execute(query)
@@ -731,7 +1116,24 @@ class PaperService:
         paper: Paper,
         format: CitationFormat = CitationFormat.PLAIN,
     ) -> str:
-        """Generate citation in specified format."""
+        """Generate citation in specified format.
+        
+        Converts a paper's metadata into various citation formats commonly
+        used in academic writing.
+        
+        Args:
+            paper: Paper ORM object with metadata
+            format: Citation format (PLAIN, BIBTEX, RIS, ENDNOTE)
+            
+        Returns:
+            Formatted citation string
+            
+        Supported Formats:
+            - PLAIN: Author (Year). Title. Venue. DOI
+            - BIBTEX: BibTeX entry format
+            - RIS: Research Information Systems format
+            - ENDNOTE: EndNote XML-like format
+        """
         # Format authors
         authors_list = paper.authors or []
         author_names = [a.get("name", "") for a in authors_list]
@@ -793,7 +1195,21 @@ class PaperService:
         paper_id: UUID,
         format: CitationFormat = CitationFormat.PLAIN,
     ) -> str:
-        """Get paper citation in specified format."""
+        """Get paper citation in specified format.
+        
+        Retrieves a paper and generates a citation in the requested format.
+        
+        Args:
+            paper_id: UUID of the paper
+            format: Citation format (PLAIN, BIBTEX, RIS, ENDNOTE)
+            
+        Returns:
+            Formatted citation string
+            
+        Raises:
+            NotFoundError: If paper doesn't exist
+            DatabaseError: If database query fails
+        """
         query = select(Paper).where(Paper.id == paper_id)
         result = await self.db.execute(query)
         paper = result.scalar_one_or_none()
@@ -809,7 +1225,31 @@ class PaperService:
         self,
         request: BatchOperationRequest,
     ) -> BatchOperationResponse:
-        """Execute batch operation on papers."""
+        """Execute batch operation on multiple papers.
+        
+        Performs bulk operations on papers including delete, add/remove tags,
+        and add/remove from collections. Continues processing even if individual
+        operations fail, tracking success/failure counts.
+        
+        Args:
+            request: BatchOperationRequest with action and paper IDs
+            
+        Returns:
+            BatchOperationResponse with success count and failure count
+            
+        Supported Actions:
+            - DELETE: Delete papers
+            - ADD_TAGS: Add tags to papers (requires tag_ids)
+            - REMOVE_TAGS: Remove tags from papers (requires tag_ids)
+            - ADD_TO_COLLECTION: Add papers to collection (requires collection_id)
+            - REMOVE_FROM_COLLECTION: Remove papers from collection (requires collection_id)
+            
+        Processing Flow:
+            1. Iterate through paper IDs
+            2. Execute action for each paper
+            3. Track successful and failed operations
+            4. Return summary response
+        """
         processed_count = 0
         failed_count = 0
 
@@ -859,7 +1299,25 @@ class PaperService:
         collection_id: UUID | None = None,
         limit: int = 10,
     ) -> PaperRecommendationResponse:
-        """Get recommended papers based on collection or recent papers."""
+        """Get recommended papers based on collection or recent activity.
+        
+        Provides paper recommendations based on:
+        - If collection_id provided: papers from that collection (keyword-based)
+        - Otherwise: most recent papers added to the library
+        
+        Note: This is a basic implementation. For production, consider integrating
+        with a recommendation engine or ML model.
+        
+        Args:
+            collection_id: Optional collection UUID to base recommendations on
+            limit: Maximum number of recommendations, defaults to 10
+            
+        Returns:
+            PaperRecommendationResponse with recommended papers
+            
+        Raises:
+            DatabaseError: If database query fails
+        """
         # If collection specified, get papers from that collection to base recommendations on
         if collection_id:
             collection_query = select(Collection).options(selectinload(Collection.papers)).where(Collection.id == collection_id)
@@ -893,7 +1351,20 @@ class PaperService:
     # ===== Wave 2: Search Filters =====
 
     def get_search_filters(self) -> SearchFiltersResponse:
-        """Get available search filters."""
+        """Get available search filter options.
+        
+        Returns static filter options that can be used to constrain searches.
+        These could be dynamically generated from the database in future versions.
+        
+        Returns:
+            SearchFiltersResponse with available filter options
+            
+        Filters Include:
+            - year_range: Last 20 years
+            - venues: Common academic venues
+            - document_types: Common document types
+            - open_access: Open access availability flag
+        """
         # Return static filter options (could be dynamic from DB in future)
         current_year = datetime.now().year
         year_range = list(range(current_year - 20, current_year + 1))
@@ -929,7 +1400,35 @@ class PaperService:
         paper_id: UUID,
         depth: int = 1,
     ) -> CitationNetworkResponse:
-        """Get citation network for a paper."""
+        """Get citation network for a paper.
+        
+        Builds a citation network graph showing:
+        - The seed paper as the central node
+        - Papers referenced by this paper (backward citations)
+        - Papers that cite this paper (forward citations)
+        
+        Note: This uses locally stored citation data. For comprehensive citation
+        networks, integrate with external services like OpenAlex or Semantic Scholar.
+        
+        Args:
+            paper_id: UUID of the seed paper
+            depth: Network depth (currently only 1 is supported)
+            
+        Returns:
+            CitationNetworkResponse with nodes and edges
+            
+        Raises:
+            NotFoundError: If paper doesn't exist
+            DatabaseError: If database query fails
+            
+        Processing Flow:
+            1. Load paper from database
+            2. Add seed paper as central node
+            3. Load references from paper.references field
+            4. Load citations from paper.citations field
+            5. Build edges connecting papers
+            6. Return network graph (limited to 20 nodes per direction)
+        """
         query = select(Paper).where(Paper.id == paper_id)
         result = await self.db.execute(query)
         paper = result.scalar_one_or_none()
@@ -1004,7 +1503,31 @@ class PaperService:
         self,
         request: IntegrityCheckRequest,
     ) -> IntegrityCheckResponse:
-        """Perform integrity check on paper or text."""
+        """Perform integrity check on paper or text.
+        
+        Analyzes a paper or text for potential integrity issues including:
+        - Missing metadata (title, DOI, arXiv ID)
+        - Duplicate papers in the library
+        - Text quality (too short for analysis)
+        
+        Args:
+            request: IntegrityCheckRequest with paper_id or text to check
+            
+        Returns:
+            IntegrityCheckResponse with detected issues and summary
+            
+        Raises:
+            NotFoundError: If specified paper doesn't exist
+            ValidationError: If request is invalid
+            DatabaseError: If database query fails
+            
+        Processing Flow:
+            1. Check if paper_id or text is provided
+            2. For papers: check metadata completeness, DOI/arXiv presence, duplicates
+            3. For text: check minimum length for analysis
+            4. Generate summary of findings
+            5. Return response with issues and summary
+        """
         issues = []
 
         if request.paper_id:

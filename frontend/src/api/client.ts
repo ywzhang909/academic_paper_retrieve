@@ -174,7 +174,7 @@ export const papersApi = {
     if (collection_id) {
       formData.append('collection_id', collection_id)
     }
-    const response = await api.post('/upload', formData, {
+    const response = await api.post('/papers/upload', formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
     return response.data
@@ -226,6 +226,12 @@ export const papersApi = {
     collection_id?: string
   }) => {
     const response = await api.post('/papers/batch', data)
+    return response.data
+  },
+
+  // Integrity check
+  integrityCheck: async (data: { paper_id?: string; text?: string }) => {
+    const response = await api.post('/papers/integrity-check', data)
     return response.data
   },
 }
@@ -304,5 +310,147 @@ export const collectionsApi = {
 
   removePaper: async (collectionId: string, paperId: string) => {
     await api.delete(`/collections/${collectionId}/papers/${paperId}`)
+  },
+}
+
+// RSS Types
+export interface RSSFeed {
+  id: string
+  name: string
+  url: string
+  feed_type: string | null
+  venue: string | null
+  description: string | null
+  is_active: boolean
+  last_fetched_at: string | null
+  created_at: string
+  updated_at: string
+  entry_count: number
+  unread_count: number
+}
+
+export interface RSSEntry {
+  id: string
+  feed_id: string
+  guid: string | null
+  title: string
+  link: string | null
+  description: string | null
+  content: string | null
+  author: string | null
+  published: string | null
+  updated: string | null
+  doi: string | null
+  arxiv_id: string | null
+  is_read: boolean
+  is_saved: boolean
+  paper_id: string | null
+  created_at: string
+}
+
+export interface RSSFeedWithEntries extends RSSFeed {
+  entries: RSSEntry[]
+  total_entries: number
+}
+
+export interface RSSPreset {
+  category: string
+  feeds: Array<{
+    name: string
+    url: string
+    venue: string
+    feed_type: string
+    description: string
+  }>
+}
+
+export const rssApi = {
+  // Get preset feeds
+  presets: async () => {
+    const response = await api.get('/rss/presets')
+    return response.data as RSSPreset[]
+  },
+
+  // Feed CRUD
+  listFeeds: async (params?: { feed_type?: string; is_active?: boolean }) => {
+    const response = await api.get('/rss/feeds', { params })
+    return response.data as RSSFeed[]
+  },
+
+  createFeed: async (data: {
+    name: string
+    url: string
+    feed_type?: string
+    venue?: string
+    description?: string
+    fetch_interval_minutes?: number
+  }) => {
+    const response = await api.post('/rss/feeds', data)
+    return response.data as RSSFeed
+  },
+
+  getFeed: async (id: string) => {
+    const response = await api.get(`/rss/feeds/${id}`)
+    return response.data as RSSFeedWithEntries
+  },
+
+  updateFeed: async (id: string, data: Partial<RSSFeed>) => {
+    const response = await api.patch(`/rss/feeds/${id}`, data)
+    return response.data as RSSFeed
+  },
+
+  deleteFeed: async (id: string) => {
+    await api.delete(`/rss/feeds/${id}`)
+  },
+
+  // Fetch feeds
+  fetchFeed: async (id: string) => {
+    const response = await api.post(`/rss/feeds/${id}/fetch`)
+    return response.data
+  },
+
+  fetchAllFeeds: async () => {
+    const response = await api.post('/rss/feeds/fetch-all')
+    return response.data
+  },
+
+  // Entries
+  listEntries: async (params?: {
+    feed_id?: string
+    is_read?: boolean
+    is_saved?: boolean
+    page?: number
+    page_size?: number
+  }) => {
+    const response = await api.get('/rss/entries', { params })
+    return response.data as {
+      items: RSSEntry[]
+      total: number
+      page: number
+      page_size: number
+    }
+  },
+
+  getEntry: async (id: string) => {
+    const response = await api.get(`/rss/entries/${id}`)
+    return response.data as RSSEntry
+  },
+
+  markAsRead: async (id: string) => {
+    await api.post(`/rss/entries/${id}/read`)
+  },
+
+  markAsUnread: async (id: string) => {
+    await api.delete(`/rss/entries/${id}/read`)
+  },
+
+  saveToLibrary: async (id: string) => {
+    const response = await api.post(`/rss/entries/${id}/save`)
+    return response.data
+  },
+
+  getUnreadCount: async (feedId?: string) => {
+    const response = await api.get('/rss/unread-count', { params: { feed_id: feedId } })
+    return response.data as { unread_count: number; feed_id: string | null }
   },
 }

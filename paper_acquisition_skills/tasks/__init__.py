@@ -25,7 +25,7 @@ Example:
 """
 
 from paper_acquisition_skills.tasks.prefect_tasks import (
-    build_citation_network,
+    batch_search_papers,
     build_citation_network_task,
     build_paper_network,
     download_pdf_task,
@@ -33,7 +33,6 @@ from paper_acquisition_skills.tasks.prefect_tasks import (
     process_paper_upload,
     process_uploaded_pdf_task,
     search_external_task,
-    batch_search_papers,
 )
 
 __all__ = [

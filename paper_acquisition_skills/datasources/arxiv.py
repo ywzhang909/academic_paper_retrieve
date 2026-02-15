@@ -16,8 +16,8 @@ from typing import Any
 from paper_acquisition_skills.datasources.base import (
     BaseDataSource,
     DataSourceCapability,
-    DataSourceResult,
     DataSourceRegistry,
+    DataSourceResult,
 )
 
 

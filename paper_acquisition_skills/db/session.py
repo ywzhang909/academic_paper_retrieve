@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
 from paper_acquisition_skills.core.config import get_settings

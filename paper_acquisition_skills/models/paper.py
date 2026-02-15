@@ -92,12 +92,12 @@ class Paper(Base):
     )
 
     # Relationships
-    tags: Mapped[list["Tag"]] = relationship(
+    tags: Mapped[list[Tag]] = relationship(
         "Tag",
         secondary="paper_tags",
         back_populates="papers",
     )
-    collections: Mapped[list["Collection"]] = relationship(
+    collections: Mapped[list[Collection]] = relationship(
         "Collection",
         secondary="collection_papers",
         back_populates="papers",
@@ -123,7 +123,7 @@ class Tag(Base):
     created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
 
     # Relationships
-    papers: Mapped[list["Paper"]] = relationship(
+    papers: Mapped[list[Paper]] = relationship(
         "Paper",
         secondary="paper_tags",
         back_populates="tags",
@@ -171,7 +171,7 @@ class Collection(Base):
     )
 
     # Relationships
-    papers: Mapped[list["Paper"]] = relationship(
+    papers: Mapped[list[Paper]] = relationship(
         "Paper",
         secondary="collection_papers",
         back_populates="collections",
@@ -195,3 +195,91 @@ class CollectionPaper(Base):
     )
     added_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class RSSFeed(Base):
+    """RSS Feed subscription model."""
+
+    __tablename__ = "rss_feeds"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    name: Mapped[str] = mapped_column(String(255))
+    url: Mapped[str] = mapped_column(String(1000), unique=True, index=True)
+    feed_type: Mapped[str] = mapped_column(String(50), default="journal")  # journal, arxiv, conference
+    venue: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(default=True)
+    last_fetched_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+    fetch_interval_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=datetime.utcnow,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=datetime.utcnow,
+        onupdate=datetime.utcnow,
+    )
+
+    # Relationships
+    entries: Mapped[list[RSSEntry]] = relationship(
+        "RSSEntry",
+        back_populates="feed",
+        cascade="all, delete-orphan",
+    )
+
+
+class RSSEntry(Base):
+    """RSS Entry/Article model."""
+
+    __tablename__ = "rss_entries"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid.uuid4,
+    )
+    feed_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("rss_feeds.id"),
+        index=True,
+    )
+
+    # Entry metadata
+    guid: Mapped[str | None] = mapped_column(String(1000), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(Text)
+    link: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    author: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    published: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    updated: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    # Extracted paper metadata
+    doi: Mapped[str | None] = mapped_column(String(255), nullable=True, index=True)
+    arxiv_id: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
+
+    # Status
+    is_read: Mapped[bool] = mapped_column(default=False)
+    is_saved: Mapped[bool] = mapped_column(default=False)  # Saved to paper library
+    paper_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("papers.id"),
+        nullable=True,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=datetime.utcnow,
+    )
+
+    # Relationships
+    feed: Mapped[RSSFeed] = relationship("RSSFeed", back_populates="entries")
+    paper: Mapped[Paper | None] = relationship("Paper", foreign_keys=[paper_id])

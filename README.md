@@ -70,26 +70,33 @@ Paper Acquisition Skills (PAS) 是一个开源的学术文献智能处理工具�
 | 模块 | 文件 | 功能 |
 |------|------|------|
 | `pas-metadata` | `skills/metadata_extractor.py` | PDF元数据提取（标题、作者、DOI、摘要、关键词）、全文提取 |
-| `pas-manage` | `services/paper_service.py`, `api/routes.py` | 论文CRUD、标签管理、收藏夹管理、文件上传 |
+| `pas-manage` | `services/paper_service.py`, `api/routes/papers.py` | 论文CRUD、标签管理、收藏夹管理、文件上传 |
 | 数据库层 | `models/paper.py`, `db/session.py` | PostgreSQL + SQLAlchemy 异步ORM |
+| **外部数据源** | `datasources/` | 插件化数据源抽象层，支持扩展 |
+| **数据源-OpenAlex** | `datasources/openalex.py` | 学术图谱API、元数据、引用、搜索 |
+| **数据源-Semantic Scholar** | `datasources/semantic_scholar.py` | 学术搜索引擎、引用网络 |
+| **数据源-Unpaywall** | `datasources/unpaywall.py` | 开放获取状态查询、PDF下载 |
+| **数据源-arXiv** | `datasources/arxiv.py` | 预印本搜索与元数据 |
+| **引文服务** | `services/citation_service.py`, `api/routes/citations.py` | 引文网络构建、统计、前向/后向引用 |
+| **下载服务** | `services/download_service.py`, `api/routes/downloads.py` | PDF下载、批量下载、OA状态查询 |
+| **搜索服务** | `services/search_service.py`, `api/routes/search.py`, `api/routes/external.py` | 语义搜索、外部数据库聚合搜索 |
+| **后台任务** | `tasks/prefect_tasks.py` | Prefect工作流任务定义 |
 
 ### 🟡 框架/TODO 功能
 
 | 模块 | 文件 | 状态 |
 |------|------|------|
-| `pas-discover` | `services/paper_service.py:search()` | 基础搜索已实现（数据库LIKE），语义搜索待集成Meilisearch |
+| `pas-discover` | `services/paper_service.py:search()` | 基础搜索已实现（数据库LIKE），语义搜索TODO（已集成数据源） |
 | `pas-parse` | `skills/metadata_extractor.py:extract_full_text()` | 仅基本文本提取，无结构化解析 |
-| 搜索建议 | `api/routes.py:search_suggestions()` | 返回空数组，待实现 |
-| 后台任务 | `services/paper_service.py:upload_pdf()` | 注释TODO：需集成Celery/Prefect |
+| 搜索建议 | `api/routes/search.py:search_suggestions()` | 返回空数组，待实现 |
+| 后台任务 | `services/paper_service.py:upload_pdf()` | 已集成Prefect，可配置使用 |
 
 ### 🔴 未实现功能（计划中）
 
 | 模块 | 功能描述 |
 |------|----------|
-| `pas-citation` | 引文网络构建（前向/后向引用分析） |
-| `pas-download` | PDF全文获取（多源聚合下载） |
 | `pas-trends` | 研究趋势洞察（热点识别/演进预测） |
-| `pas-profile` | 作者与机构画像（学术影响力分析） |
+| `pas-profile` | 作者与机构画像（学术影响力分析） - 可通过OpenAlex数据源部分实现 |
 | `pas-venue` | 期刊会议选投（智能推荐/录用预测） |
 | `pas-integrity` | 科研诚信检测（抄袭/篡改/异常识别） |
 

@@ -15,8 +15,8 @@ from paper_acquisition_skills.core.config import get_settings
 from paper_acquisition_skills.datasources.base import (
     BaseDataSource,
     DataSourceCapability,
-    DataSourceResult,
     DataSourceRegistry,
+    DataSourceResult,
 )
 
 settings = get_settings()

@@ -9,7 +9,8 @@ import {
   ShieldCheck,
   Clock,
   ChevronRight,
-  Plus
+  Plus,
+  Rss
 } from 'lucide-react'
 import { collectionsApi, papersApi } from '@/api/client'
 
@@ -50,6 +51,11 @@ export function Dashboard() {
   // Handle view all collections
   const handleViewAll = () => {
     navigate({ to: '/collections' })
+  }
+
+  // Handle navigate to RSS
+  const handleGoToRSS = () => {
+    navigate({ to: '/rss' })
   }
 
   // Handle load more recommendations
@@ -211,6 +217,13 @@ export function Dashboard() {
             <button className="flex items-center gap-2 px-4 py-2 bg-secondary-50 text-secondary-700 rounded-lg hover:bg-secondary-100">
               <Search className="w-4 h-4" />
               智能检索
+            </button>
+            <button 
+              className="flex items-center gap-2 px-4 py-2 bg-secondary-50 text-secondary-700 rounded-lg hover:bg-secondary-100"
+              onClick={handleGoToRSS}
+            >
+              <Rss className="w-4 h-4" />
+              RSS订阅
             </button>
             <button className="flex items-center gap-2 px-4 py-2 bg-accent-50 text-accent-700 rounded-lg hover:bg-accent-100">
               <Network className="w-4 h-4" />

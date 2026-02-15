@@ -12,7 +12,8 @@ import {
   Settings,
   HelpCircle,
   Menu,
-  X
+  X,
+  Rss
 } from 'lucide-react'
 
 interface MainLayoutProps {
@@ -23,6 +24,7 @@ const navItems = [
   { path: '/', label: '首页', icon: Sparkles },
   { path: '/library', label: '文献库', icon: Library },
   { path: '/search', label: '智能检索', icon: Search },
+  { path: '/rss', label: 'RSS订阅', icon: Rss },
   { path: '/collections', label: '收藏夹', icon: FolderOpen },
 ]
 

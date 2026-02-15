@@ -25,19 +25,18 @@ Example:
     ```
 """
 
-from paper_acquisition_skills.datasources.base import (
-    BaseDataSource,
-    DataSourceCapability,
-    DataSourceRegistry,
-    DataSourceResult,
-)
-
 # Import all data sources to register them
 from paper_acquisition_skills.datasources import (
     arxiv,
     openalex,
     semantic_scholar,
     unpaywall,
+)
+from paper_acquisition_skills.datasources.base import (
+    BaseDataSource,
+    DataSourceCapability,
+    DataSourceRegistry,
+    DataSourceResult,
 )
 
 __all__ = [
